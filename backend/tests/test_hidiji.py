@@ -365,3 +365,12 @@ def test_friend_only_access_and_privacy(client: TestClient):
     inbox = client.get(f"/chat/{asha_me['id']}/messages", headers=_auth(ravi_token))
     assert inbox.status_code == 200
     assert any(m.get("asset_id") == "high-five" for m in inbox.json())
+
+    # Friend suggestions exclude self & existing friends, include stranger1, and expose only public keys
+    sug = client.get("/friends/suggestions", headers=_auth(asha_token))
+    assert sug.status_code == 200
+    sug_list = sug.json()
+    assert any(u["username"] == "stranger1" for u in sug_list)
+    assert all(u["username"] not in ("asha", "ravi") for u in sug_list)
+    for u in sug_list:
+        assert set(u.keys()) == {"id", "username", "name"}

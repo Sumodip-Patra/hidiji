@@ -20,6 +20,13 @@ class SignupRequest(BaseModel):
     rest_days: list[int] = Field(default_factory=list, max_length=3)
     daily_target_minutes: int = Field(default=30, ge=10, le=180)
 
+    @field_validator("username", mode="before")
+    @classmethod
+    def normalize_username(cls, v: object) -> object:
+        if isinstance(v, str):
+            return v.strip().lower()
+        return v
+
     @field_validator("rest_days")
     @classmethod
     def validate_rest_days(cls, v: list[int]) -> list[int]:
@@ -34,6 +41,13 @@ class SignupRequest(BaseModel):
 class LoginRequest(BaseModel):
     username: str
     password: str
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def normalize_login_username(cls, v: object) -> object:
+        if isinstance(v, str):
+            return v.strip().lower()
+        return v
 
 
 class ProfileUpdateRequest(BaseModel):

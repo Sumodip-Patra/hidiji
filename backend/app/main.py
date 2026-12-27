@@ -787,6 +787,31 @@ def list_friends(
     }
 
 
+@app.get("/friends/suggestions")
+def friend_suggestions(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> list[dict[str, Any]]:
+    """Suggest other users not yet connected (accepted or pending). Public fields only."""
+    existing_rows = (
+        db.query(Friendship)
+        .filter(or_(Friendship.requester_id == user.id, Friendship.addressee_id == user.id))
+        .all()
+    )
+    excluded_ids = {user.id}
+    for f in existing_rows:
+        excluded_ids.add(f.requester_id)
+        excluded_ids.add(f.addressee_id)
+
+    candidates = (
+        db.query(User)
+        .filter(~User.id.in_(excluded_ids))
+        .order_by(User.created_at.desc())
+        .limit(10)
+        .all()
+    )
+    return [serialize_friend_public(u) for u in candidates]
+
+
 @app.post("/friends/request", status_code=201)
 def send_friend_request(
     req: FriendRequestInput,

@@ -45,6 +45,7 @@ function JuiceJar({ total, target }: { total: number; target: number }) {
 export function FriendsScreen({ onOpenChat, refreshTick }: FriendsScreenProps) {
   const [data, setData] = useState<FriendsResponse | null>(null);
   const [board, setBoard] = useState<LeaderboardEntry[]>([]);
+  const [suggestions, setSuggestions] = useState<FriendPublic[]>([]);
   const [weekRange, setWeekRange] = useState('');
   const [username, setUsername] = useState('');
   const [notice, setNotice] = useState('');
@@ -55,9 +56,14 @@ export function FriendsScreen({ onOpenChat, refreshTick }: FriendsScreenProps) {
     setLoading(true);
     setError('');
     try {
-      const [fr, lb] = await Promise.all([api.friends(), api.leaderboard()]);
+      const [fr, lb, sug] = await Promise.all([
+        api.friends(),
+        api.leaderboard(),
+        api.friendSuggestions().catch(() => [] as FriendPublic[]),
+      ]);
       setData(fr);
       setBoard(lb.entries);
+      setSuggestions(sug);
       setWeekRange(`${lb.week_start} → ${lb.week_end}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load friends');
@@ -70,23 +76,28 @@ export function FriendsScreen({ onOpenChat, refreshTick }: FriendsScreenProps) {
     loadAll();
   }, [refreshTick]);
 
-  const handleAdd = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!username.trim()) return;
+  const sendRequestTo = async (targetUsername: string) => {
+    const clean = targetUsername.trim().toLowerCase();
+    if (!clean) return;
     setNotice('');
     setError('');
     try {
-      const res = await api.sendFriendRequest(username.trim().toLowerCase());
+      const res = await api.sendFriendRequest(clean);
       setNotice(
         res.status === 'already_friends'
           ? 'You are already friends!'
-          : `Friend request sent to ${username.trim()}!`
+          : `Friend request sent to @${clean}!`
       );
       setUsername('');
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not add friend');
     }
+  };
+
+  const handleAdd = async (e: FormEvent) => {
+    e.preventDefault();
+    await sendRequestTo(username);
   };
 
   const handleAccept = async (id: number) => {
@@ -146,6 +157,27 @@ export function FriendsScreen({ onOpenChat, refreshTick }: FriendsScreenProps) {
                   onClick={() => handleAccept(req.friendship_id)}
                 >
                   <Check size={18} /> Accept
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {!loading && suggestions.length > 0 && (
+          <div className="card" style={{ display: 'grid', gap: 10 }}>
+            <strong>Suggested friends</strong>
+            {suggestions.map((sug) => (
+              <div key={sug.id} className="row-between">
+                <span>
+                  <strong>{sug.name}</strong>{' '}
+                  <span className="muted">@{sug.username}</span>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => sendRequestTo(sug.username)}
+                >
+                  <UserPlus size={16} /> Add
                 </button>
               </div>
             ))}

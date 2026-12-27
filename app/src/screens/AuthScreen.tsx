@@ -1,9 +1,11 @@
+import { Eye, EyeOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { api, setToken } from '../api';
 import { HidiMascot } from '../components/HidiMascot';
 import type { UserProfile } from '../types';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const USERNAME_RE = /^[a-z0-9_.-]+$/;
 
 interface AuthScreenProps {
   onAuthenticated: (user: UserProfile) => void;
@@ -14,6 +16,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const [step, setStep] = useState<1 | 2>(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -40,9 +43,14 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    const cleanUser = username.trim().toLowerCase();
+    if (!cleanUser || !password) {
+      setError('Enter both username and password.');
+      return;
+    }
     setLoading(true);
     try {
-      const res = await api.login(username.trim(), password);
+      const res = await api.login(cleanUser, password);
       setToken(res.token);
       onAuthenticated(res.user);
     } catch (err) {
@@ -55,39 +63,67 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   const handleSignupNext = (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    if (username.trim().length < 3) {
-      setError('Username must be at least 3 characters.');
+    const cleanUser = username.trim().toLowerCase();
+    if (cleanUser.length < 3 || cleanUser.length > 40) {
+      setError('Username must be between 3 and 40 characters.');
+      return;
+    }
+    if (!USERNAME_RE.test(cleanUser)) {
+      setError('Username can only use letters, numbers, ".", "_", or "-" (no spaces).');
       return;
     }
     if (password.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
     }
+    setUsername(cleanUser);
     setStep(2);
   };
 
   const handleSignupFinish = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    const cleanUser = username.trim().toLowerCase();
     const parsedAge = Number(age);
-    if (!Number.isFinite(parsedAge) || parsedAge < 18) {
-      setError('You must be at least 18 years old.');
+    const parsedWeight = Number(weightKg);
+    const parsedHeight = Number(heightCm);
+    const parsedTarget = Number(dailyTarget);
+
+    if (!name.trim()) {
+      setError('Please enter your display name.');
       return;
     }
+    if (!Number.isFinite(parsedAge) || parsedAge < 18 || parsedAge > 100) {
+      setError('Age must be between 18 and 100.');
+      return;
+    }
+    if (!Number.isFinite(parsedWeight) || parsedWeight <= 25 || parsedWeight >= 300) {
+      setError('Weight must be between 26 kg and 299 kg.');
+      return;
+    }
+    if (!Number.isFinite(parsedHeight) || parsedHeight <= 100 || parsedHeight >= 260) {
+      setError('Height must be between 101 cm and 259 cm.');
+      return;
+    }
+    if (!Number.isFinite(parsedTarget) || parsedTarget < 10 || parsedTarget > 180) {
+      setError('Daily active-minute target must be between 10 and 180 minutes.');
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await api.signup({
-        username: username.trim().toLowerCase(),
+        username: cleanUser,
         password,
-        name: name.trim() || username.trim(),
-        age: parsedAge,
-        weight_kg: Number(weightKg) || 65,
-        height_cm: Number(heightCm) || 170,
+        name: name.trim(),
+        age: Math.round(parsedAge),
+        weight_kg: parsedWeight,
+        height_cm: parsedHeight,
         goal,
         experience,
         injuries: injuries.trim(),
         rest_days: restDays,
-        daily_target_minutes: Number(dailyTarget) || 30,
+        daily_target_minutes: Math.round(parsedTarget),
       });
       setToken(res.token);
       onAuthenticated(res.user);
@@ -100,9 +136,9 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
 
   return (
     <div className="app-shell no-tabs">
-      <div className="screen-content" style={{ paddingTop: 24 }}>
+      <div className="screen-content" style={{ paddingTop: 22 }}>
         <div style={{ textAlign: 'center', marginBottom: 4 }}>
-          <HidiMascot mood="cheering" size={116} />
+          <HidiMascot mood="cheering" size={112} />
           <h1 className="page-title" style={{ fontSize: '2rem', marginTop: 4 }}>
             Hidiji
           </h1>
@@ -133,34 +169,53 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           </button>
         </div>
 
-        {error && <div className="error-box" role="alert">{error}</div>}
+        {error && (
+          <div className="error-box" role="alert">
+            {error}
+          </div>
+        )}
 
         {mode === 'login' ? (
           <form className="card" onSubmit={handleLogin} style={{ display: 'grid', gap: 12 }}>
+            <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Welcome back</h2>
             <div className="field">
               <label htmlFor="login-username">Username</label>
               <input
                 id="login-username"
+                name="username"
                 className="input"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Enter username"
                 autoComplete="username"
+                autoCapitalize="none"
                 required
               />
             </div>
             <div className="field">
               <label htmlFor="login-password">Password</label>
-              <input
-                id="login-password"
-                className="input"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter password"
-                autoComplete="current-password"
-                required
-              />
+              <div className="row" style={{ gap: 8 }}>
+                <input
+                  id="login-password"
+                  name="password"
+                  className="input"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Enter password"
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ minWidth: 48, padding: 10 }}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
             </div>
             <button type="submit" className="btn btn-primary btn-block" disabled={loading}>
               {loading ? 'Logging in…' : 'Let’s move!'}
@@ -168,7 +223,10 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           </form>
         ) : step === 1 ? (
           <form className="card" onSubmit={handleSignupNext} style={{ display: 'grid', gap: 12 }}>
-            <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Step 1 of 2: Create account</h2>
+            <div className="row-between">
+              <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Create account</h2>
+              <span className="badge badge-teal">Step 1 of 2</span>
+            </div>
             <div className="field">
               <label htmlFor="su-username">Username</label>
               <input
@@ -179,38 +237,60 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="maya_fit"
                 autoComplete="username"
+                autoCapitalize="none"
                 required
               />
+              <span className="muted" style={{ fontSize: '0.76rem', fontWeight: 700 }}>
+                3–40 chars · letters, numbers, ., _, or - (no spaces)
+              </span>
             </div>
             <div className="field">
-              <label htmlFor="su-password">Password (6+ chars)</label>
-              <input
-                id="su-password"
-                name="password"
-                className="input"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="new-password"
-                required
-              />
+              <label htmlFor="su-password">Password (6+ characters)</label>
+              <div className="row" style={{ gap: 8 }}>
+                <input
+                  id="su-password"
+                  name="password"
+                  className="input"
+                  type={showPassword ? 'text' : 'password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="At least 6 characters"
+                  autoComplete="new-password"
+                  required
+                />
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ minWidth: 48, padding: 10 }}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword((v) => !v)}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
             </div>
             <button type="submit" className="btn btn-primary btn-block">
-              Next: About you
+              Next: Fitness profile
             </button>
           </form>
         ) : (
           <form className="card" onSubmit={handleSignupFinish} style={{ display: 'grid', gap: 12 }}>
             <div className="row-between">
-              <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Step 2 of 2: Your goals</h2>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Your fitness profile</h2>
+                <span className="muted" style={{ fontSize: '0.78rem', fontWeight: 700 }}>
+                  Signing up as @{username}
+                </span>
+              </div>
               <button type="button" className="btn btn-ghost" onClick={() => setStep(1)}>
                 Back
               </button>
             </div>
             <div className="field">
-              <label htmlFor="su-name">Name</label>
+              <label htmlFor="su-name">Display name</label>
               <input
                 id="su-name"
+                name="name"
                 className="input"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -223,6 +303,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 <label htmlFor="su-age">Age (18+)</label>
                 <input
                   id="su-age"
+                  name="age"
                   className="input"
                   type="number"
                   min={18}
@@ -236,6 +317,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 <label htmlFor="su-weight">Weight (kg)</label>
                 <input
                   id="su-weight"
+                  name="weight_kg"
                   className="input"
                   type="number"
                   min={26}
@@ -249,6 +331,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 <label htmlFor="su-height">Height (cm)</label>
                 <input
                   id="su-height"
+                  name="height_cm"
                   className="input"
                   type="number"
                   min={101}
@@ -262,7 +345,13 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
             <div className="grid-2">
               <div className="field">
                 <label htmlFor="su-goal">Goal</label>
-                <select id="su-goal" className="select" value={goal} onChange={(e) => setGoal(e.target.value)}>
+                <select
+                  id="su-goal"
+                  name="goal"
+                  className="select"
+                  value={goal}
+                  onChange={(e) => setGoal(e.target.value)}
+                >
                   <option value="core_strength">Core strength</option>
                   <option value="abs_definition">Stronger abs</option>
                   <option value="build_arms">Stronger biceps</option>
@@ -273,6 +362,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
                 <label htmlFor="su-exp">Experience</label>
                 <select
                   id="su-exp"
+                  name="experience"
                   className="select"
                   value={experience}
                   onChange={(e) =>
@@ -289,6 +379,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               <label htmlFor="su-injuries">Injuries (kept private)</label>
               <input
                 id="su-injuries"
+                name="injuries"
                 className="input"
                 value={injuries}
                 onChange={(e) => setInjuries(e.target.value)}
@@ -299,6 +390,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
               <label htmlFor="su-target">Daily active-minute target</label>
               <input
                 id="su-target"
+                name="daily_target_minutes"
                 className="input"
                 type="number"
                 min={10}

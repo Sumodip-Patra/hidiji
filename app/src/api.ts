@@ -1,6 +1,7 @@
 import type {
   ChatMessage,
   Exercise,
+  FriendPublic,
   FriendsResponse,
   HomeData,
   LeaderboardEntry,
@@ -76,11 +77,40 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   if (resp.status === 204) return undefined as T;
   const text = await resp.text();
-  const data = text ? JSON.parse(text) : null;
+  let data: any = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = text ? { detail: text } : null;
+  }
   if (!resp.ok) {
-    throw new Error(data?.detail || `Request failed (${resp.status})`);
+    throw new Error(formatApiError(data, resp.status));
   }
   return data as T;
+}
+
+function formatApiError(data: any, status: number): string {
+  const detail = data?.detail;
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail;
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    const msgs = detail
+      .map((item: any) => {
+        if (typeof item === 'string') return item;
+        const loc = Array.isArray(item?.loc)
+          ? item.loc.filter((p: unknown) => p !== 'body').join('.')
+          : '';
+        const msg = item?.msg || 'Invalid value';
+        return loc ? `${loc}: ${msg}` : msg;
+      })
+      .filter(Boolean);
+    if (msgs.length > 0) return msgs.join(' · ');
+  }
+  if (detail && typeof detail === 'object') {
+    return JSON.stringify(detail);
+  }
+  return `Request failed (${status})`;
 }
 
 export const api = {
@@ -157,6 +187,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   friends: () => request<FriendsResponse>('/friends'),
+  friendSuggestions: () => request<FriendPublic[]>('/friends/suggestions'),
   sendFriendRequest: (username: string) =>
     request<{ status: string; friendship_id: number }>('/friends/request', {
       method: 'POST',
