@@ -1,0 +1,38 @@
+# Secrets & local environment files (NEVER commit)
+.env
+.env.*
+!.env.example
+app/.env.local
+app/.env.*.local
+
+# Python
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.sqlite
+*.db
+
+# Node / Vite
+app/node_modules/
+app/dist/
+npm-debug.log*
+
+# Android / Gradle build outputs
+app/android/app/build/
+app/android/build/
+app/android/.gradle/
+app/android/local.properties
+app/android/capacitor-cordova-android-plugins/build/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# OS / IDE / local tooling
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+.agents/
+.opencode/

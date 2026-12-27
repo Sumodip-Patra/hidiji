@@ -1,0 +1,13 @@
+# Architecture & Implementation Decisions
+
+1. **Password hashing with `hashlib.scrypt`:** Used Python's built-in `scrypt` with per-user random salt and constant-time verification instead of `passlib`/`bcrypt` to avoid native wheel build issues on Python 3.14 Windows while maintaining strong hashing.
+2. **Signed HMAC bearer tokens:** Issued compact HMAC-SHA256 tokens carrying `sub`, `usr`, and `exp` with server-side secret `TOKEN_SECRET`, checked on every REST request and WebSocket handshake (`?token=...`).
+3. **Sync `pymongo` for MongoDB:** Used `pymongo==4.16.0` for `chat_messages`, `stickers`, and `meme_templates` with an in-memory fallback enabled strictly via `USE_MEMORY_MONGO=true` for automated tests.
+4. **PostgreSQL + SQLite test compatibility:** Backend uses SQLAlchemy 2.0 ORM targeting PostgreSQL (`postgresql+psycopg://...`) in `docker-compose.yml`, while `pytest` binds an isolated SQLite database per test so tests run fast without requiring a running container.
+5. **Sarvam AI contract:** Calls `POST https://api.sarvam.ai/v1/chat/completions` with header `api-subscription-key`, model `sarvam-105b`, `reasoning_effort: null`, `max_tokens: 2000`, `temperature: 0.3`, strict `json_schema` `response_format`, and a 20-second timeout. Retries once on failure, then returns the closest ready-made plan with a clear `fallback: true` banner.
+6. **Health Connect types (`@capgo/capacitor-health` v8.14.1):** Uses exact plugin types `'heartRate'`, `'oxygenSaturation'`, `'heartRateVariability'`, and `'calories'` via `Health.readSamples()`. Missing readings strictly return `null` and display as `"--"`.
+7. **Local font bundling:** Bundled `@fontsource/nunito` directly into Vite's `dist/` so the rounded typography works offline and inside Android WebView with zero external font requests.
+8. **Pure SVG mascot, stickers, memes & confetti:** Built Hidi (4 moods), 8 stickers, 6 meme templates, and the reduced-motion-safe confetti burst with pure SVG/CSS—no AI image generation and zero external image dependencies.
+9. **Debug-only cleartext networking:** Placed `usesCleartextTraffic="true"` and `network_security_config.xml` exclusively under `app/android/app/src/debug/` so release APKs keep strict HTTPS/WSS enforcement.
+10. **Capacitor `minSdkVersion`:** Raised from Capacitor's default `24` to `26` in `app/android/variables.gradle` to match Health Connect and spec requirements.
+11. **Health Connect workout laps fallback:** `@capgo/capacitor-health` v8.14.1 `readSamples()` only targets scalar `HealthDataType` values (`heartRate`, `oxygenSaturation`, `heartRateVariability`, `calories`) and does not expose workout lap segments, so `HealthConnectSource` uses the in-app Lap button count for laps.
