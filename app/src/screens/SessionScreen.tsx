@@ -1,6 +1,7 @@
 import { CheckCircle2, Flag, Pause, Play, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
+import { ExerciseTutorial } from '../components/ExerciseTutorial';
 import { HidiMascot } from '../components/HidiMascot';
 import {
   calculateCalories,
@@ -282,9 +283,13 @@ export function SessionScreen({
           <h2 style={{ margin: '0 0 6px', fontSize: '1.5rem', fontWeight: 900 }}>
             {currentItem.name || currentItem.exercise_id}
           </h2>
-          <p style={{ margin: '0 0 10px', fontWeight: 600, opacity: 0.95 }}>
+          <p style={{ margin: '0 0 8px', fontWeight: 600, opacity: 0.95 }}>
             {currentItem.instruction}
           </p>
+          <ExerciseTutorial
+            exerciseId={currentItem.exercise_id}
+            exerciseName={currentItem.name || currentItem.exercise_id}
+          />
           <div style={{ fontSize: '1.2rem', fontWeight: 900 }}>
             Target: {currentItem.reps} reps
           </div>
