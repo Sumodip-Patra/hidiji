@@ -106,9 +106,8 @@ export function ExerciseTutorial({ exerciseId, exerciseName }: ExerciseTutorialP
 
   return (
     <div className="tutorial-frame">
-      <div className="tutorial-topbar">
-        <span className="tutorial-pill">Video Tutorial · {stock.license}</span>
-        {!videoError && (
+      {!videoError && (
+        <div className="tutorial-topbar" style={{ justifyContent: 'flex-end' }}>
           <button
             type="button"
             className="tutorial-toggle"
@@ -118,8 +117,8 @@ export function ExerciseTutorial({ exerciseId, exerciseName }: ExerciseTutorialP
             {playing ? <Pause size={14} /> : <Play size={14} />}
             {playing ? 'Pause' : 'Play'}
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {videoError ? (
         <div
