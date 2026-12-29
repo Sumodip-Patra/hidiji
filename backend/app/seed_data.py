@@ -278,8 +278,8 @@ MEME_TEMPLATES = [
         "default_bottom": "HIDI: ONE MORE REP",
     },
     {
-        "id": "demo-hero",
-        "title": "Demo Mode Pride",
+        "id": "showed-up",
+        "title": "Showed Up Pride",
         "default_top": "NO WATCH TODAY",
         "default_bottom": "STILL SHOWED UP",
     },

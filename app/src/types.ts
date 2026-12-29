@@ -1,5 +1,5 @@
 export type HidiMood = 'sleepy' | 'ready' | 'cheering' | 'resting';
-export type HealthSourceMode = 'demo' | 'health_connect';
+export type HealthSourceMode = 'health_connect';
 export type StressLevel = 'low' | 'medium' | 'high';
 
 export interface UserProfile {
@@ -27,11 +27,9 @@ export interface HomeData {
   sets_score: number;
   bonus_score: number;
   is_rest_day: boolean;
-  has_demo_points: boolean;
   streak: number;
   hidi_mood: HidiMood;
   weekly_points: number;
-  weekly_has_demo: boolean;
   week_start: string;
   week_end: string;
   disclaimer: string;
@@ -84,7 +82,6 @@ export interface AcceptedFriendRow {
   their_weekly_points: number;
   coop_total: number;
   coop_target: number;
-  has_demo_points: boolean;
 }
 
 export interface FriendsResponse {
@@ -101,7 +98,6 @@ export interface LeaderboardEntry {
   name: string;
   is_me: boolean;
   weekly_points: number;
-  has_demo_points: boolean;
 }
 
 export interface StickerAsset {
@@ -132,7 +128,6 @@ export interface ChatMessage {
 
 export interface HealthSnapshot {
   source: HealthSourceMode;
-  isDemo: boolean;
   pulseBpm: number | null;
   spo2Pct: number | null;
   stressLevel: StressLevel | null;

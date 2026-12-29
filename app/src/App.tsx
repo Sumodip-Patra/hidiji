@@ -1,13 +1,13 @@
 import { Dumbbell, Home, MessageCircle, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { api, getSavedHealthSource, getToken, saveHealthSource, setToken } from './api';
+import { api, getToken, setToken } from './api';
 import { AuthScreen } from './screens/AuthScreen';
 import { ChatScreen } from './screens/ChatScreen';
 import { FriendsScreen } from './screens/FriendsScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { PlansScreen } from './screens/PlansScreen';
 import { SessionScreen } from './screens/SessionScreen';
-import type { FriendPublic, HealthSourceMode, Plan, UserProfile } from './types';
+import type { FriendPublic, Plan, UserProfile } from './types';
 
 type Tab = 'home' | 'plans' | 'friends' | 'chat';
 
@@ -17,7 +17,6 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   const [activePlan, setActivePlan] = useState<Plan | null>(null);
   const [chatFriend, setChatFriend] = useState<FriendPublic | null>(null);
-  const [healthMode, setHealthMode] = useState<HealthSourceMode>(getSavedHealthSource());
   const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
@@ -32,11 +31,6 @@ export default function App() {
       .catch(() => setToken(null))
       .finally(() => setBooting(false));
   }, []);
-
-  const handleChangeHealthMode = (mode: HealthSourceMode) => {
-    setHealthMode(mode);
-    saveHealthSource(mode);
-  };
 
   const handleLogout = () => {
     setToken(null);
@@ -64,7 +58,6 @@ export default function App() {
       <SessionScreen
         user={user}
         plan={activePlan}
-        healthMode={healthMode}
         onExit={() => {
           setActivePlan(null);
           setTab('home');
@@ -80,8 +73,6 @@ export default function App() {
       {tab === 'home' && (
         <HomeScreen
           user={user}
-          healthMode={healthMode}
-          onChangeHealthMode={handleChangeHealthMode}
           onUserUpdated={(updated) => {
             setUser(updated);
             setRefreshTick((n) => n + 1);

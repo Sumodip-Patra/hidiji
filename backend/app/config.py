@@ -52,11 +52,6 @@ class Settings:
         "true",
         "yes",
     )
-    seed_demo_users: bool = os.getenv("SEED_DEMO_USERS", "false").lower() in (
-        "1",
-        "true",
-        "yes",
-    )
 
 
 @lru_cache

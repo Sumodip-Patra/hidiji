@@ -8,12 +8,11 @@ import {
   checkSafetyAlert,
   createHealthSource,
 } from '../health/HealthSource';
-import type { HealthSnapshot, HealthSourceMode, Plan, UserProfile } from '../types';
+import type { HealthSnapshot, Plan, UserProfile } from '../types';
 
 interface SessionScreenProps {
   user: UserProfile;
   plan: Plan;
-  healthMode: HealthSourceMode;
   onExit: () => void;
   onCompleted: () => void;
 }
@@ -23,11 +22,10 @@ const CONFETTI_COLORS = ['#FF6B5E', '#FFC93C', '#12B5A5', '#2B2440', '#FF9F96'];
 export function SessionScreen({
   user,
   plan,
-  healthMode,
   onExit,
   onCompleted,
 }: SessionScreenProps) {
-  const source = useMemo(() => createHealthSource(healthMode), [healthMode]);
+  const source = useMemo(() => createHealthSource(), []);
   const sessionIdRef = useRef(`sess-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
   const startedAtRef = useRef(new Date().toISOString());
 
@@ -145,7 +143,7 @@ export function SessionScreen({
       const res = await api.syncSession({
         id: sessionIdRef.current,
         plan_id: plan.id,
-        source: healthMode,
+        source: 'health_connect',
         started_at: startedAtRef.current,
         ended_at: new Date().toISOString(),
         active_minutes: activeMinutes,
@@ -192,10 +190,7 @@ export function SessionScreen({
           <h1 className="page-title" style={{ fontSize: '1.8rem' }}>
             Session complete!
           </h1>
-          <p className="page-subtitle">
-            {plan.title}{' '}
-            {healthMode === 'demo' && <span className="badge badge-demo">Demo</span>}
-          </p>
+          <p className="page-subtitle">{plan.title}</p>
 
           <div className="card" style={{ display: 'grid', gap: 12 }}>
             <div className="grid-3">
@@ -251,7 +246,6 @@ export function SessionScreen({
           </p>
         </div>
         <div className="row">
-          {healthMode === 'demo' && <span className="badge badge-demo">Demo</span>}
           <button
             type="button"
             className="btn btn-outline"
@@ -314,11 +308,7 @@ export function SessionScreen({
           <div className="row-between" style={{ marginBottom: 8 }}>
             <strong>Live readings</strong>
             <div className="row" style={{ gap: 6 }}>
-              {healthMode === 'demo' ? (
-                <span className="badge badge-demo">Demo</span>
-              ) : (
-                <span className="badge badge-teal">Health Connect</span>
-              )}
+              <span className="badge badge-teal">Health Connect</span>
             </div>
           </div>
           <div className="grid-2" style={{ gap: 8 }}>
@@ -360,9 +350,8 @@ export function SessionScreen({
               snapshot.readingAgeSeconds > 10 &&
               ` · Reading age: ${snapshot.readingAgeSeconds}s`}
           </p>
-          {healthMode === 'health_connect' &&
-            (snapshot?.errorCode === 'not_installed' ||
-              snapshot?.errorCode === 'permission_denied') && (
+          {(snapshot?.errorCode === 'not_installed' ||
+            snapshot?.errorCode === 'permission_denied') && (
               <div className="grid-2" style={{ marginTop: 10 }}>
                 <button
                   type="button"

@@ -18,7 +18,6 @@ export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8
 );
 
 const TOKEN_KEY = 'hidiji_token';
-const SOURCE_KEY = 'hidiji_health_source';
 
 export function getToken(): string | null {
   try {
@@ -34,22 +33,6 @@ export function setToken(token: string | null): void {
     else localStorage.removeItem(TOKEN_KEY);
   } catch {
     // ignore storage errors
-  }
-}
-
-export function getSavedHealthSource(): 'demo' | 'health_connect' {
-  try {
-    return localStorage.getItem(SOURCE_KEY) === 'health_connect' ? 'health_connect' : 'demo';
-  } catch {
-    return 'demo';
-  }
-}
-
-export function saveHealthSource(mode: 'demo' | 'health_connect'): void {
-  try {
-    localStorage.setItem(SOURCE_KEY, mode);
-  } catch {
-    // ignore
   }
 }
 
@@ -179,7 +162,6 @@ export const api = {
         date: string;
         total_points: number;
         active_minutes: number;
-        has_demo_points: boolean;
         is_rest_day: boolean;
       };
     }>('/sessions/sync', {

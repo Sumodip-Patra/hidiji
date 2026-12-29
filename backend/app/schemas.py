@@ -103,13 +103,13 @@ class ReadingInput(BaseModel):
     spo2_pct: float | None = None
     stress_level: Literal["low", "medium", "high"] | None = None
     hrv_ms: float | None = None
-    source: Literal["demo", "health_connect"] = "demo"
+    source: Literal["health_connect"] = "health_connect"
 
 
 class SessionSyncRequest(BaseModel):
     id: str = Field(min_length=4, max_length=64)
     plan_id: int | None = None
-    source: Literal["demo", "health_connect"] = "demo"
+    source: Literal["health_connect"] = "health_connect"
     started_at: datetime
     ended_at: datetime
     active_minutes: float = Field(ge=0, le=360)

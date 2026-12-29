@@ -3,14 +3,12 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { HidiMascot } from '../components/HidiMascot';
 import { createHealthSource } from '../health/HealthSource';
-import type { HealthSourceMode, HomeData, UserProfile } from '../types';
+import type { HomeData, UserProfile } from '../types';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 interface HomeScreenProps {
   user: UserProfile;
-  healthMode: HealthSourceMode;
-  onChangeHealthMode: (mode: HealthSourceMode) => void;
   onUserUpdated: (user: UserProfile) => void;
   onGoPlans: () => void;
   onLogout: () => void;
@@ -26,8 +24,6 @@ const MOOD_LINES = {
 
 export function HomeScreen({
   user,
-  healthMode,
-  onChangeHealthMode,
   onUserUpdated,
   onGoPlans,
   onLogout,
@@ -109,12 +105,9 @@ export function HomeScreen({
       <header className="page-header">
         <div>
           <h1 className="page-title">Hi, {user.name.split(' ')[0]}!</h1>
-          <p className="page-subtitle">
-            {healthMode === 'demo' ? 'Demo tracking mode' : 'Health Connect mode'}
-          </p>
+          <p className="page-subtitle">Health Connect</p>
         </div>
         <div className="row">
-          {healthMode === 'demo' && <span className="badge badge-demo">Demo</span>}
           <button
             type="button"
             className="btn btn-outline"
@@ -131,25 +124,9 @@ export function HomeScreen({
         {showSettings && (
           <div className="card" style={{ display: 'grid', gap: 12 }}>
             <div className="row-between">
-              <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Settings &amp; Health Source</h2>
+              <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Settings &amp; Health Connect</h2>
               <button type="button" className="btn btn-ghost" onClick={() => setShowSettings(false)}>
                 Close
-              </button>
-            </div>
-            <div className="grid-2">
-              <button
-                type="button"
-                className={`btn ${healthMode === 'demo' ? 'btn-yellow' : 'btn-outline'}`}
-                onClick={() => onChangeHealthMode('demo')}
-              >
-                Demo mode
-              </button>
-              <button
-                type="button"
-                className={`btn ${healthMode === 'health_connect' ? 'btn-teal' : 'btn-outline'}`}
-                onClick={() => onChangeHealthMode('health_connect')}
-              >
-                Health Connect
               </button>
             </div>
             <div className="disclaimer-box">
@@ -157,24 +134,22 @@ export function HomeScreen({
               calories only during your sessions. Friends never see your weight, height, injuries,
               or raw health readings.
             </div>
-            {healthMode === 'health_connect' && (
-              <div className="grid-2">
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => createHealthSource('health_connect').openSettings?.()}
-                >
-                  Open Settings
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => createHealthSource('health_connect').showPrivacyPolicy?.()}
-                >
-                  Privacy Details
-                </button>
-              </div>
-            )}
+            <div className="grid-2">
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => createHealthSource().openSettings?.()}
+              >
+                Open Settings
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => createHealthSource().showPrivacyPolicy?.()}
+              >
+                Privacy Details
+              </button>
+            </div>
             <div className="field">
               <label htmlFor="prof-target">Daily active-minute target</label>
               <input
@@ -252,7 +227,6 @@ export function HomeScreen({
                   <span className="badge badge-teal" style={{ textTransform: 'capitalize' }}>
                     {data.hidi_mood}
                   </span>
-                  {data.has_demo_points && <span className="badge badge-demo">Demo pts</span>}
                 </div>
                 <p style={{ margin: '0 0 8px', fontWeight: 800, fontSize: '0.98rem' }}>
                   {coachLine || MOOD_LINES[data.hidi_mood]}

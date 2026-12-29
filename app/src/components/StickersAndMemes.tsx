@@ -119,7 +119,7 @@ export function MemeCard({ templateId, topText, bottomText, compact = false }: M
     'one-more-set': { bg: '#12B5A5', accent: '#FFC93C', badge: '+1 SET' },
     'juice-jar': { bg: '#3B2F63', accent: '#12B5A5', badge: '800' },
     'hidi-watching': { bg: '#FF8A5B', accent: '#2B2440', badge: 'HIDI' },
-    'demo-hero': { bg: '#0F9F91', accent: '#FFF1C2', badge: 'DEMO' },
+    'showed-up': { bg: '#0F9F91', accent: '#FFF1C2', badge: '100%' },
   };
   const p = palettes[templateId] || palettes['plank-time'];
   const height = compact ? 132 : 168;

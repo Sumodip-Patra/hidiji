@@ -461,7 +461,7 @@ export function PlansScreen({ user, onStartPlan }: PlansScreenProps) {
               <div key={plan.id} className="card">
                 <div className="row-between" style={{ marginBottom: 4 }}>
                   <strong>{plan.title}</strong>
-                  <span className={`badge ${plan.kind === 'ai' ? 'badge-demo' : 'badge-teal'}`}>
+                  <span className={`badge ${plan.kind === 'ai' ? 'badge-coral' : 'badge-teal'}`}>
                     {plan.kind === 'ai' ? 'AI' : 'Custom'}
                   </span>
                 </div>

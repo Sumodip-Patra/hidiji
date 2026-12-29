@@ -201,8 +201,7 @@ export function FriendsScreen({ onOpenChat, refreshTick }: FriendsScreenProps) {
                     <strong style={{ fontSize: '1.1rem' }}>Duel vs {row.friend.name}</strong>
                   </div>
                   <div className="muted" style={{ fontSize: '0.82rem', fontWeight: 700 }}>
-                    @{row.friend.username}{' '}
-                    {row.has_demo_points && <span className="badge badge-demo">Demo pts</span>}
+                    @{row.friend.username}
                   </div>
                 </div>
                 <button
@@ -263,10 +262,7 @@ export function FriendsScreen({ onOpenChat, refreshTick }: FriendsScreenProps) {
                 <span>
                   #{e.rank} {e.name} {e.is_me ? '(You)' : ''}
                 </span>
-                <span className="row" style={{ gap: 6 }}>
-                  {e.has_demo_points && <span className="badge badge-demo">Demo</span>}
-                  <span>{e.weekly_points} pts</span>
-                </span>
+                <span>{e.weekly_points} pts</span>
               </div>
             ))}
           </div>

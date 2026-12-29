@@ -15,7 +15,6 @@ export interface HealthContext {
 
 export interface HealthSource {
   readonly mode: HealthSourceMode;
-  readonly isDemo: boolean;
   prepare(): Promise<{ ok: boolean; errorCode?: HealthSnapshot['errorCode']; message?: string }>;
   sample(ctx: HealthContext): Promise<HealthSnapshot>;
   openSettings?(): Promise<void>;
@@ -23,59 +22,15 @@ export interface HealthSource {
 }
 
 /**
- * Formula from spec:
- * MET * 3.5 * weight_kg / 200 * active_minutes
+ * Formula: MET * 3.5 * weight_kg / 200 * active_minutes
  */
 export function calculateCalories(met: number, weightKg: number, activeMinutes: number): number {
-  const value = (Math.max(met, 1) * 3.5 * Math.max(weightKg, 25)) / 200 * Math.max(activeMinutes, 0);
+  const value = ((Math.max(met, 1) * 3.5 * Math.max(weightKg, 25)) / 200) * Math.max(activeMinutes, 0);
   return Math.round(value * 10) / 10;
-}
-
-export class DemoSource implements HealthSource {
-  readonly mode: HealthSourceMode = 'demo';
-  readonly isDemo = true;
-
-  async prepare() {
-    return { ok: true, message: 'Demo mode active — readings are simulated.' };
-  }
-
-  async sample(ctx: HealthContext): Promise<HealthSnapshot> {
-    const t = ctx.elapsedSeconds;
-    // Smooth warm-up -> work -> rest curve
-    let pulse: number;
-    if (t < 30) {
-      pulse = 92 + (t / 30) * 36;
-    } else if (ctx.isResting || ctx.isPaused) {
-      pulse = 114 + Math.sin(t * 0.18) * 5;
-    } else {
-      pulse = 136 + Math.sin(t * 0.12) * 10;
-    }
-
-    const spo2 = Math.round(97 + Math.sin(t * 0.08) * 1.4);
-    const boundedSpo2 = Math.min(99, Math.max(95, spo2));
-    const stressPhase = Math.sin(t * 0.03);
-    const stressLevel: StressLevel =
-      stressPhase > 0.45 ? 'high' : stressPhase < -0.35 ? 'low' : 'medium';
-
-    return {
-      source: 'demo',
-      isDemo: true,
-      pulseBpm: Math.round(pulse),
-      spo2Pct: boundedSpo2,
-      stressLevel,
-      hrvMs: Math.round(48 + Math.cos(t * 0.05) * 10),
-      calories: calculateCalories(ctx.avgMet, ctx.weightKg, ctx.activeMinutes),
-      laps: ctx.laps,
-      readingAgeSeconds: 0,
-      statusMessage: 'Simulated demo reading',
-      errorCode: null,
-    };
-  }
 }
 
 export class HealthConnectSource implements HealthSource {
   readonly mode: HealthSourceMode = 'health_connect';
-  readonly isDemo = false;
   private baselineHrv: number | null = null;
 
   async prepare(): Promise<{
@@ -87,7 +42,7 @@ export class HealthConnectSource implements HealthSource {
       return {
         ok: false,
         errorCode: 'not_installed',
-        message: 'Health Connect requires Android. Switch to Demo mode in the browser.',
+        message: 'Health Connect requires the Android app. Biometrics show "--" on web.',
       };
     }
 
@@ -118,7 +73,6 @@ export class HealthConnectSource implements HealthSource {
         };
       }
 
-      // Establish simple baseline HRV from recent 7 days if available
       const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
       const now = new Date().toISOString();
       try {
@@ -164,7 +118,6 @@ export class HealthConnectSource implements HealthSource {
     if (!Capacitor.isNativePlatform()) {
       return {
         source: 'health_connect',
-        isDemo: false,
         pulseBpm: null,
         spo2Pct: null,
         stressLevel: null,
@@ -172,7 +125,7 @@ export class HealthConnectSource implements HealthSource {
         calories: calculated,
         laps: ctx.laps,
         readingAgeSeconds: null,
-        statusMessage: 'Health Connect unavailable on web browser.',
+        statusMessage: 'Connect a watch via the Android app for live biometrics.',
         errorCode: 'not_installed',
       };
     }
@@ -248,7 +201,6 @@ export class HealthConnectSource implements HealthSource {
     } catch {
       return {
         source: 'health_connect',
-        isDemo: false,
         pulseBpm: null,
         spo2Pct: null,
         stressLevel: null,
@@ -268,7 +220,6 @@ export class HealthConnectSource implements HealthSource {
 
     return {
       source: 'health_connect',
-      isDemo: false,
       pulseBpm,
       spo2Pct,
       stressLevel: this.estimateStress(hrvMs),
@@ -298,13 +249,11 @@ export class HealthConnectSource implements HealthSource {
   }
 }
 
-export function createHealthSource(mode: HealthSourceMode): HealthSource {
-  return mode === 'health_connect' ? new HealthConnectSource() : new DemoSource();
+export function createHealthSource(): HealthSource {
+  return new HealthConnectSource();
 }
 
 export function checkSafetyAlert(snapshot: HealthSnapshot, age: number): string | null {
-  // Only alert on real Health Connect readings (never fabricate danger on Demo)
-  if (snapshot.isDemo) return null;
   const maxPulseThreshold = 0.9 * (220 - age);
   if (snapshot.spo2Pct !== null && snapshot.spo2Pct < 92) {
     return 'Your SpO2 reading is below 92%. Consider pausing to rest and check how you feel.';

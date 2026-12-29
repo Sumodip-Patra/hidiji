@@ -309,7 +309,7 @@ def get_home(
     today_str = today.isoformat()
     dp = recalculate_daily_points(db, user, today_str)
     streak = compute_streak(db, user, today)
-    weekly_total, weekly_demo = weekly_points_total(db, user.id, today)
+    weekly_total, _ = weekly_points_total(db, user.id, today)
     mood = compute_hidi_mood(dp.total_points, dp.is_rest_day)
     monday, sunday = current_week_bounds(today)
 
@@ -329,11 +329,9 @@ def get_home(
         "sets_score": dp.sets_score,
         "bonus_score": dp.bonus_score,
         "is_rest_day": dp.is_rest_day,
-        "has_demo_points": dp.has_demo_points,
         "streak": streak,
         "hidi_mood": mood,
         "weekly_points": weekly_total,
-        "weekly_has_demo": weekly_demo,
         "week_start": monday.isoformat(),
         "week_end": sunday.isoformat(),
         "disclaimer": SAFETY_DISCLAIMER,
@@ -605,7 +603,6 @@ def sync_session(
                 "bonus_score": dp.bonus_score,
                 "total_points": dp.total_points,
                 "is_rest_day": dp.is_rest_day,
-                "has_demo_points": dp.has_demo_points,
             },
         }
 
@@ -648,7 +645,7 @@ def sync_session(
                 stress_level=r.stress_level,
                 hrv_ms=r.hrv_ms,
                 source=r.source,
-                is_demo=(r.source == "demo"),
+                is_demo=False,
             )
         )
     db.commit()
@@ -665,7 +662,6 @@ def sync_session(
             "bonus_score": dp.bonus_score,
             "total_points": dp.total_points,
             "is_rest_day": dp.is_rest_day,
-            "has_demo_points": dp.has_demo_points,
         },
     }
 
@@ -686,7 +682,6 @@ def list_sessions(
             "id": s.id,
             "plan_id": s.plan_id,
             "source": s.source,
-            "is_demo": s.source == "demo",
             "local_date": s.local_date,
             "started_at": s.started_at.isoformat(),
             "ended_at": s.ended_at.isoformat(),
@@ -718,7 +713,6 @@ def points_history(
             "completed_sets": r.completed_sets,
             "planned_sets": r.planned_sets,
             "is_rest_day": r.is_rest_day,
-            "has_demo_points": r.has_demo_points,
             "active_score": r.active_score,
             "sets_score": r.sets_score,
             "bonus_score": r.bonus_score,
@@ -744,7 +738,7 @@ def list_friends(
     accepted: list[dict[str, Any]] = []
     incoming: list[dict[str, Any]] = []
     outgoing: list[dict[str, Any]] = []
-    my_week, my_demo = weekly_points_total(db, user.id)
+    my_week, _ = weekly_points_total(db, user.id)
 
     for f in rows:
         other_id = f.addressee_id if f.requester_id == user.id else f.requester_id
@@ -752,7 +746,7 @@ def list_friends(
         if not other:
             continue
         if f.status == "accepted":
-            their_week, their_demo = weekly_points_total(db, other.id)
+            their_week, _ = weekly_points_total(db, other.id)
             accepted.append(
                 {
                     "friendship_id": f.id,
@@ -761,7 +755,6 @@ def list_friends(
                     "their_weekly_points": their_week,
                     "coop_total": my_week + their_week,
                     "coop_target": COOP_TARGET,
-                    "has_demo_points": my_demo or their_demo,
                 }
             )
         elif f.addressee_id == user.id:
@@ -872,8 +865,8 @@ def get_duel(
 ) -> dict[str, Any]:
     friend = require_accepted_friend(db, user.id, friend_id)
     monday, sunday = current_week_bounds()
-    my_total, my_demo = weekly_points_total(db, user.id)
-    their_total, their_demo = weekly_points_total(db, friend.id)
+    my_total, _ = weekly_points_total(db, user.id)
+    their_total, _ = weekly_points_total(db, friend.id)
     return {
         "week_start": monday.isoformat(),
         "week_end": sunday.isoformat(),
@@ -882,14 +875,12 @@ def get_duel(
             "username": user.username,
             "name": user.name,
             "weekly_points": my_total,
-            "has_demo_points": my_demo,
         },
         "friend": {
             "id": friend.id,
             "username": friend.username,
             "name": friend.name,
             "weekly_points": their_total,
-            "has_demo_points": their_demo,
         },
         "coop_total": my_total + their_total,
         "coop_target": COOP_TARGET,
@@ -907,7 +898,7 @@ def get_leaderboard(
         u = db.get(User, uid)
         if not u:
             continue
-        pts, has_demo = weekly_points_total(db, uid)
+        pts, _ = weekly_points_total(db, uid)
         entries.append(
             {
                 "id": u.id,
@@ -915,7 +906,6 @@ def get_leaderboard(
                 "name": u.name,
                 "is_me": u.id == user.id,
                 "weekly_points": pts,
-                "has_demo_points": has_demo,
             }
         )
     entries.sort(key=lambda e: (-e["weekly_points"], e["name"]))
