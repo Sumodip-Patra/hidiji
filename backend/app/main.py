@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from fastapi import (
@@ -24,6 +24,7 @@ from app.config import get_settings
 from app import db as db_module
 from app.db import get_db
 from app.models import (
+    Challenge,
     DailyPoints,
     Exercise,
     Friendship,
@@ -37,6 +38,7 @@ from app.models import (
 from app.mongo import mongo_repo
 from app.points import (
     COOP_TARGET,
+    calculate_points_breakdown,
     compute_hidi_mood,
     compute_streak,
     current_week_bounds,
@@ -54,6 +56,7 @@ from app.sarvam import (
 )
 from app.schemas import (
     AIPlanRequest,
+    ChallengeCreateRequest,
     ChatMessageInput,
     CoachRequest,
     FriendRequestInput,
@@ -395,7 +398,10 @@ def list_plans(
     plans = (
         db.query(Plan)
         .options(joinedload(Plan.items).joinedload(PlanItem.exercise))
-        .filter(or_(Plan.owner_id.is_(None), Plan.owner_id == user.id))
+        .filter(
+            Plan.kind != "challenge",
+            or_(Plan.owner_id.is_(None), Plan.owner_id == user.id),
+        )
         .order_by(Plan.owner_id.is_(None).desc(), Plan.created_at.desc())
         .all()
     )
@@ -632,7 +638,20 @@ def sync_session(
 
     if req.plan_id is not None:
         plan = db.get(Plan, req.plan_id)
-        if plan is None or (plan.owner_id is not None and plan.owner_id != user.id):
+        if plan is None:
+            raise HTTPException(status_code=403, detail="Plan not accessible")
+        if plan.kind == "challenge":
+            ch_access = (
+                db.query(Challenge)
+                .filter(
+                    Challenge.plan_id == plan.id,
+                    or_(Challenge.challenger_id == user.id, Challenge.opponent_id == user.id),
+                )
+                .first()
+            )
+            if ch_access is None:
+                raise HTTPException(status_code=403, detail="Challenge plan not accessible")
+        elif plan.owner_id is not None and plan.owner_id != user.id:
             raise HTTPException(status_code=403, detail="Plan not accessible")
 
     started = req.started_at if req.started_at.tzinfo else req.started_at.replace(tzinfo=timezone.utc)
@@ -673,6 +692,39 @@ def sync_session(
             )
         )
     db.commit()
+
+    # Credit active 1v1 challenge score if this session used the challenge's exact plan/exercise
+    if req.plan_id is not None:
+        now_utc = datetime.now(timezone.utc)
+        active_challenges = (
+            db.query(Challenge)
+            .filter(
+                Challenge.plan_id == req.plan_id,
+                Challenge.status == "accepted",
+                or_(Challenge.challenger_id == user.id, Challenge.opponent_id == user.id),
+            )
+            .all()
+        )
+        for ch in active_challenges:
+            ends = ch.ends_at if ch.ends_at.tzinfo else ch.ends_at.replace(tzinfo=timezone.utc)
+            if now_utc <= ends:
+                _, _, _, sess_pts = calculate_points_breakdown(
+                    active_minutes=capped_active_minutes,
+                    daily_target_minutes=user.daily_target_minutes,
+                    completed_sets=capped_completed_sets,
+                    planned_sets=req.planned_sets,
+                    is_rest_day=False,
+                )
+                # Ensure completing at least 1 set awards meaningful challenge progress
+                if capped_completed_sets > 0 and sess_pts == 0:
+                    sess_pts = 10
+                if ch.challenger_id == user.id:
+                    ch.challenger_score += sess_pts
+                    ch.challenger_completed_at = now_utc
+                else:
+                    ch.opponent_score += sess_pts
+                    ch.opponent_completed_at = now_utc
+        db.commit()
 
     dp = recalculate_daily_points(db, user, local_date_str)
     return {
@@ -1027,6 +1079,217 @@ def get_leaderboard(
         "week_end": sunday.isoformat(),
         "entries": entries,
     }
+
+
+# ---------------------------------------------------------------------------
+# 1v1 Challenge Mode
+# ---------------------------------------------------------------------------
+def _finalize_challenge_if_expired(ch: Challenge) -> bool:
+    if ch.status != "accepted":
+        return False
+    now_utc = datetime.now(timezone.utc)
+    ends = ch.ends_at if ch.ends_at.tzinfo else ch.ends_at.replace(tzinfo=timezone.utc)
+    if now_utc < ends:
+        return False
+    ch.status = "completed"
+    if ch.challenger_score > ch.opponent_score:
+        ch.winner_id = ch.challenger_id
+    elif ch.opponent_score > ch.challenger_score:
+        ch.winner_id = ch.opponent_id
+    elif ch.challenger_score > 0:
+        # Tie-breaker: whoever finished earlier wins so there is only one winner
+        c_at = ch.challenger_completed_at or ends
+        o_at = ch.opponent_completed_at or ends
+        ch.winner_id = ch.challenger_id if c_at <= o_at else ch.opponent_id
+    else:
+        ch.winner_id = None
+    return True
+
+
+def _serialize_challenge(db: Session, ch: Challenge, me_id: int) -> dict[str, Any]:
+    challenger = db.get(User, ch.challenger_id)
+    opponent = db.get(User, ch.opponent_id)
+    exercise = db.get(Exercise, ch.exercise_id)
+    plan = (
+        db.query(Plan)
+        .options(joinedload(Plan.items).joinedload(PlanItem.exercise))
+        .filter(Plan.id == ch.plan_id)
+        .first()
+    )
+    i_am_challenger = ch.challenger_id == me_id
+    me_user = challenger if i_am_challenger else opponent
+    friend_user = opponent if i_am_challenger else challenger
+    my_score = ch.challenger_score if i_am_challenger else ch.opponent_score
+    friend_score = ch.opponent_score if i_am_challenger else ch.challenger_score
+    winner_user = db.get(User, ch.winner_id) if ch.winner_id else None
+
+    return {
+        "id": ch.id,
+        "name": "1v1 challenge",
+        "status": ch.status,
+        "is_incoming": ch.opponent_id == me_id and ch.status == "pending",
+        "exercise_id": ch.exercise_id,
+        "exercise_name": exercise.name if exercise else ch.exercise_id,
+        "sets": ch.sets,
+        "reps": ch.reps,
+        "rest_seconds": ch.rest_seconds,
+        "duration_minutes": ch.duration_minutes,
+        "created_at": ch.created_at.isoformat() if ch.created_at else "",
+        "ends_at": ch.ends_at.isoformat() if ch.ends_at else "",
+        "my_score": my_score,
+        "friend_score": friend_score,
+        "me": serialize_friend_public(me_user) if me_user else None,
+        "friend": serialize_friend_public(friend_user) if friend_user else None,
+        "winner_id": ch.winner_id,
+        "winner_name": winner_user.name if winner_user else None,
+        "plan": serialize_plan(plan) if plan else None,
+    }
+
+
+@app.get("/challenges")
+def list_challenges(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> list[dict[str, Any]]:
+    rows = (
+        db.query(Challenge)
+        .filter(or_(Challenge.challenger_id == user.id, Challenge.opponent_id == user.id))
+        .order_by(Challenge.created_at.desc())
+        .limit(20)
+        .all()
+    )
+    changed = False
+    for ch in rows:
+        if _finalize_challenge_if_expired(ch):
+            changed = True
+    if changed:
+        db.commit()
+    return [_serialize_challenge(db, ch, user.id) for ch in rows]
+
+
+@app.post("/challenges", status_code=201)
+async def create_challenge(
+    req: ChallengeCreateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    friend = require_accepted_friend(db, user.id, req.friend_id)
+    ex = db.get(Exercise, req.exercise_id)
+    if ex is None:
+        raise HTTPException(status_code=404, detail="Exercise not found")
+
+    plan = Plan(
+        owner_id=None,
+        title=f"1v1 challenge: {ex.name}",
+        description=f"Both players complete {ex.name} ({req.sets}×{req.reps}) within {req.duration_minutes} min. Higher score wins!",
+        kind="challenge",
+        focus=ex.body_part,
+    )
+    db.add(plan)
+    db.flush()
+    db.add(
+        PlanItem(
+            plan_id=plan.id,
+            exercise_id=ex.id,
+            sort_order=0,
+            sets=req.sets,
+            reps=req.reps,
+            rest_seconds=req.rest_seconds,
+        )
+    )
+    now_utc = datetime.now(timezone.utc)
+    ch = Challenge(
+        challenger_id=user.id,
+        opponent_id=friend.id,
+        exercise_id=ex.id,
+        plan_id=plan.id,
+        sets=req.sets,
+        reps=req.reps,
+        rest_seconds=req.rest_seconds,
+        duration_minutes=req.duration_minutes,
+        status="pending",
+        created_at=now_utc,
+        ends_at=now_utc + timedelta(minutes=req.duration_minutes),
+    )
+    db.add(ch)
+    db.flush()
+
+    notif = Notification(
+        user_id=friend.id,
+        kind="challenge_invite",
+        actor_id=user.id,
+        reference_id=ch.id,
+        message=f"{user.name} invited you to a 1v1 challenge: {ex.name} ({req.duration_minutes} min)!",
+        is_read=False,
+    )
+    db.add(notif)
+    db.commit()
+    db.refresh(ch)
+    db.refresh(notif)
+
+    await chat_manager.send_to_user(
+        friend.id,
+        {"type": "notification", "notification": serialize_notification(notif)},
+    )
+    return _serialize_challenge(db, ch, user.id)
+
+
+@app.post("/challenges/{challenge_id}/accept")
+async def accept_challenge(
+    challenge_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    ch = db.get(Challenge, challenge_id)
+    if ch is None or ch.opponent_id != user.id or ch.status != "pending":
+        raise HTTPException(status_code=404, detail="Pending 1v1 challenge not found")
+
+    now_utc = datetime.now(timezone.utc)
+    ch.status = "accepted"
+    ch.ends_at = now_utc + timedelta(minutes=ch.duration_minutes)
+
+    db.query(Notification).filter(
+        Notification.user_id == user.id,
+        Notification.kind == "challenge_invite",
+        Notification.reference_id == ch.id,
+    ).update({"is_read": True})
+
+    notif = Notification(
+        user_id=ch.challenger_id,
+        kind="challenge_accepted",
+        actor_id=user.id,
+        reference_id=ch.id,
+        message=f"{user.name} accepted your 1v1 challenge! Timer started.",
+        is_read=False,
+    )
+    db.add(notif)
+    db.commit()
+    db.refresh(ch)
+    db.refresh(notif)
+
+    await chat_manager.send_to_user(
+        ch.challenger_id,
+        {"type": "notification", "notification": serialize_notification(notif)},
+    )
+    return _serialize_challenge(db, ch, user.id)
+
+
+@app.post("/challenges/{challenge_id}/decline")
+def decline_challenge(
+    challenge_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    ch = db.get(Challenge, challenge_id)
+    if ch is None or ch.opponent_id != user.id or ch.status != "pending":
+        raise HTTPException(status_code=404, detail="Pending 1v1 challenge not found")
+    ch.status = "declined"
+    db.query(Notification).filter(
+        Notification.user_id == user.id,
+        Notification.kind == "challenge_invite",
+        Notification.reference_id == ch.id,
+    ).update({"is_read": True})
+    db.commit()
+    return {"status": "declined", "id": ch.id}
 
 
 # ---------------------------------------------------------------------------

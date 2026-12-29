@@ -1,5 +1,6 @@
 import type {
   AppNotification,
+  ChallengeItem,
   ChatMessage,
   Exercise,
   FriendPublic,
@@ -206,4 +207,21 @@ export const api = {
     request<{ ok: boolean }>(`/notifications/${id}/read`, { method: 'POST' }),
   markAllNotificationsRead: () =>
     request<{ ok: boolean }>('/notifications/read-all', { method: 'POST' }),
+  challenges: () => request<ChallengeItem[]>('/challenges'),
+  createChallenge: (payload: {
+    friend_id: number;
+    exercise_id: string;
+    sets: number;
+    reps: number;
+    rest_seconds: number;
+    duration_minutes: number;
+  }) =>
+    request<ChallengeItem>('/challenges', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  acceptChallenge: (id: number) =>
+    request<ChallengeItem>(`/challenges/${id}/accept`, { method: 'POST' }),
+  declineChallenge: (id: number) =>
+    request<{ status: string; id: number }>(`/challenges/${id}/decline`, { method: 'POST' }),
 };

@@ -143,3 +143,12 @@ class CoachRequest(BaseModel):
 
 class MemeCaptionRequest(BaseModel):
     topic: str = Field(default="finishing leg day with Hidi", max_length=160)
+
+
+class ChallengeCreateRequest(BaseModel):
+    friend_id: int
+    exercise_id: str
+    sets: int = Field(default=3, ge=1, le=6)
+    reps: int = Field(default=12, ge=1, le=30)
+    rest_seconds: int = Field(default=45, ge=15, le=180)
+    duration_minutes: int = Field(default=60, ge=5, le=10080)

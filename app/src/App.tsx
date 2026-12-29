@@ -188,6 +188,7 @@ export default function App() {
       {tab === 'friends' && (
         <FriendsScreen
           refreshTick={refreshTick}
+          onStartPlan={(plan) => setActivePlan(plan)}
           onOpenChat={(friend) => {
             setChatFriend(friend);
             setTab('chat');

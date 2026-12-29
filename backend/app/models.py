@@ -192,3 +192,35 @@ class Notification(Base):
     message: Mapped[str] = mapped_column(String(240), nullable=False)
     is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Challenge(Base):
+    __tablename__ = "challenges"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    challenger_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    opponent_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    exercise_id: Mapped[str] = mapped_column(ForeignKey("exercises.id"), nullable=False)
+    plan_id: Mapped[int] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"), nullable=False)
+    sets: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    reps: Mapped[int] = mapped_column(Integer, nullable=False, default=12)
+    rest_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=45)
+    duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=60)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    challenger_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    opponent_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    challenger_completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    opponent_completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    winner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

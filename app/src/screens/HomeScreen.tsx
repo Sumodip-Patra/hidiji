@@ -72,10 +72,14 @@ export function HomeScreen({
   const handleAcceptFromNotif = async (notif: AppNotification) => {
     if (!notif.reference_id) return;
     try {
-      await api.acceptFriendRequest(notif.reference_id);
+      if (notif.kind === 'challenge_invite') {
+        await api.acceptChallenge(notif.reference_id);
+      } else {
+        await api.acceptFriendRequest(notif.reference_id);
+      }
       await onRefreshNotifications();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not accept friend request');
+      setError(err instanceof Error ? err.message : 'Could not accept invitation');
     }
   };
 
@@ -211,16 +215,21 @@ export function HomeScreen({
                   }}
                 >
                   <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{n.message}</div>
-                  {n.kind === 'friend_request' && !n.is_read && n.reference_id && (
-                    <button
-                      type="button"
-                      className="btn btn-teal"
-                      style={{ minHeight: 40, padding: '6px 12px', fontSize: '0.88rem' }}
-                      onClick={() => handleAcceptFromNotif(n)}
-                    >
-                      <Check size={16} /> Accept friend request
-                    </button>
-                  )}
+                  {(n.kind === 'friend_request' || n.kind === 'challenge_invite') &&
+                    !n.is_read &&
+                    n.reference_id && (
+                      <button
+                        type="button"
+                        className="btn btn-teal"
+                        style={{ minHeight: 40, padding: '6px 12px', fontSize: '0.88rem' }}
+                        onClick={() => handleAcceptFromNotif(n)}
+                      >
+                        <Check size={16} />{' '}
+                        {n.kind === 'challenge_invite'
+                          ? 'Accept 1v1 challenge'
+                          : 'Accept friend request'}
+                      </button>
+                    )}
                 </div>
               ))
             )}

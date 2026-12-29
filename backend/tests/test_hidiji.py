@@ -320,3 +320,93 @@ def test_friend_only_access_and_privacy(client: TestClient):
     for u in sug_list:
         assert set(u.keys()) == {"id", "username", "name", "mood", "about", "avatar_url"}
         assert "email" not in u
+
+
+def test_1v1_challenge_same_exercise_and_single_winner(client: TestClient):
+    t_a, u_a = _signup(client, "ch_alice", "Alice")
+    t_b, u_b = _signup(client, "ch_bob", "Bob")
+
+    fr = client.post("/friends/request", json={"username": "ch_bob"}, headers=_auth(t_a))
+    assert fr.status_code == 201
+    assert client.post(f"/friends/{fr.json()['friendship_id']}/accept", headers=_auth(t_b)).status_code == 200
+
+    # Alice invites Bob to a 1v1 challenge on "plank" for 30 minutes
+    ch_resp = client.post(
+        "/challenges",
+        json={
+            "friend_id": u_b["id"],
+            "exercise_id": "plank",
+            "sets": 3,
+            "reps": 1,
+            "rest_seconds": 30,
+            "duration_minutes": 30,
+        },
+        headers=_auth(t_a),
+    )
+    assert ch_resp.status_code == 201, ch_resp.text
+    ch = ch_resp.json()
+    assert ch["name"] == "1v1 challenge"
+    assert ch["exercise_id"] == "plank"
+    assert ch["plan"]["items"][0]["exercise_id"] == "plank"
+
+    # Bob receives challenge_invite notification
+    bob_notifs = client.get("/notifications", headers=_auth(t_b)).json()
+    assert any(n["kind"] == "challenge_invite" and n["reference_id"] == ch["id"] for n in bob_notifs["items"])
+
+    # Bob accepts
+    acc = client.post(f"/challenges/{ch['id']}/accept", headers=_auth(t_b))
+    assert acc.status_code == 200
+    assert acc.json()["status"] == "accepted"
+
+    # Both complete the same challenge plan (Alice does 25 min / 3 sets; Bob does 10 min / 2 sets)
+    now = datetime.now(timezone.utc)
+    plan_id = ch["plan"]["id"]
+    assert (
+        client.post(
+            "/sessions/sync",
+            json={
+                "id": "ch-sess-a",
+                "plan_id": plan_id,
+                "source": "health_connect",
+                "started_at": (now - timedelta(minutes=25)).isoformat(),
+                "ended_at": now.isoformat(),
+                "active_minutes": 25,
+                "planned_sets": 3,
+                "completed_sets": 3,
+            },
+            headers=_auth(t_a),
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/sessions/sync",
+            json={
+                "id": "ch-sess-b",
+                "plan_id": plan_id,
+                "source": "health_connect",
+                "started_at": (now - timedelta(minutes=10)).isoformat(),
+                "ended_at": now.isoformat(),
+                "active_minutes": 10,
+                "planned_sets": 3,
+                "completed_sets": 2,
+            },
+            headers=_auth(t_b),
+        ).status_code
+        == 200
+    )
+
+    # Expire challenge window in DB and verify single winner is Alice
+    with db_module.SessionLocal() as s:
+        from app.models import Challenge
+
+        row = s.get(Challenge, ch["id"])
+        row.ends_at = datetime.now(timezone.utc) - timedelta(seconds=5)
+        s.commit()
+
+    final_list = client.get("/challenges", headers=_auth(t_a)).json()
+    final_ch = next(c for c in final_list if c["id"] == ch["id"])
+    assert final_ch["status"] == "completed"
+    assert final_ch["my_score"] > final_ch["friend_score"]
+    assert final_ch["winner_id"] == u_a["id"]
+    assert final_ch["winner_name"] == "Alice"

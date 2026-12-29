@@ -84,12 +84,34 @@ export interface FriendPublic {
 
 export interface AppNotification {
   id: number;
-  kind: 'friend_request' | 'friend_accepted' | string;
+  kind: 'friend_request' | 'friend_accepted' | 'challenge_invite' | 'challenge_accepted' | string;
   actor_id: number | null;
   reference_id: number | null;
   message: string;
   is_read: boolean;
   created_at: string;
+}
+
+export interface ChallengeItem {
+  id: number;
+  name: string;
+  status: 'pending' | 'accepted' | 'declined' | 'completed';
+  is_incoming: boolean;
+  exercise_id: string;
+  exercise_name: string;
+  sets: number;
+  reps: number;
+  rest_seconds: number;
+  duration_minutes: number;
+  created_at: string;
+  ends_at: string;
+  my_score: number;
+  friend_score: number;
+  me: FriendPublic | null;
+  friend: FriendPublic | null;
+  winner_id: number | null;
+  winner_name: string | null;
+  plan: Plan | null;
 }
 
 export interface AcceptedFriendRow {
