@@ -46,6 +46,7 @@ export interface Exercise {
   instruction: string;
   met_value: number;
   equipment: string;
+  is_custom?: boolean;
 }
 
 export interface PlanItem {

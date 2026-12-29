@@ -5,6 +5,7 @@ import json
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from uuid import uuid4
 
 from fastapi import (
     Depends,
@@ -59,6 +60,7 @@ from app.schemas import (
     ChallengeCreateRequest,
     ChatMessageInput,
     CoachRequest,
+    ExerciseCreateRequest,
     FriendRequestInput,
     LoginRequest,
     MemeCaptionRequest,
@@ -369,12 +371,12 @@ def get_home(
 def list_exercises(
     body_part: str | None = None,
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    user: User = Depends(get_current_user),
 ) -> list[dict[str, Any]]:
-    q = db.query(Exercise)
+    q = db.query(Exercise).filter(or_(Exercise.owner_id.is_(None), Exercise.owner_id == user.id))
     if body_part:
         q = q.filter(Exercise.body_part == body_part.lower())
-    rows = q.order_by(Exercise.body_part, Exercise.name).all()
+    rows = q.order_by(Exercise.owner_id.is_(None), Exercise.body_part, Exercise.name).all()
     return [
         {
             "id": e.id,
@@ -383,9 +385,39 @@ def list_exercises(
             "instruction": e.instruction,
             "met_value": e.met_value,
             "equipment": e.equipment,
+            "is_custom": e.owner_id is not None,
         }
         for e in rows
     ]
+
+
+@app.post("/exercises", status_code=201)
+def create_custom_exercise(
+    req: ExerciseCreateRequest,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    ex = Exercise(
+        id=f"custom-{user.id}-{uuid4().hex[:8]}",
+        owner_id=user.id,
+        name=req.name.strip(),
+        body_part=req.body_part,
+        instruction=req.instruction.strip(),
+        met_value=req.met_value,
+        equipment=req.equipment.strip(),
+    )
+    db.add(ex)
+    db.commit()
+    db.refresh(ex)
+    return {
+        "id": ex.id,
+        "name": ex.name,
+        "body_part": ex.body_part,
+        "instruction": ex.instruction,
+        "met_value": ex.met_value,
+        "equipment": ex.equipment,
+        "is_custom": True,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -554,7 +586,7 @@ async def create_ai_plan(
             "body_part": e.body_part,
             "equipment": e.equipment,
         }
-        for e in db.query(Exercise).all()
+        for e in db.query(Exercise).filter(Exercise.owner_id.is_(None)).all()
     ]
 
     ai_plan, err = await generate_workout_plan_with_sarvam(profile, exercises)

@@ -1,6 +1,7 @@
 import { Dumbbell, Pencil, Play, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { CustomExerciseCard } from '../components/CustomExerciseCard';
 import type { Exercise, Plan, PlanItem, UserProfile } from '../types';
 
 interface PlansScreenProps {
@@ -24,6 +25,7 @@ export function PlansScreen({ user, onStartPlan }: PlansScreenProps) {
     { exercise_id: string; sets: number; reps: number; rest_seconds: number }[]
   >([]);
   const [saving, setSaving] = useState(false);
+  const [showNewExercise, setShowNewExercise] = useState(false);
 
   // AI plan state
   const [showAi, setShowAi] = useState(false);
@@ -392,19 +394,42 @@ export function PlansScreen({ user, onStartPlan }: PlansScreenProps) {
               </div>
             ))}
 
-            <button
-              type="button"
-              className="btn btn-outline"
-              onClick={() =>
-                exercises.length &&
-                setItems((prev) => [
-                  ...prev,
-                  { exercise_id: exercises[0].id, sets: 3, reps: 10, rest_seconds: 45 },
-                ])
-              }
-            >
-              <Plus size={18} /> Add exercise
-            </button>
+            <div className="grid-2">
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() =>
+                  exercises.length &&
+                  setItems((prev) => [
+                    ...prev,
+                    { exercise_id: exercises[0].id, sets: 3, reps: 10, rest_seconds: 45 },
+                  ])
+                }
+              >
+                <Plus size={18} /> Add exercise
+              </button>
+              <button
+                type="button"
+                className="btn btn-teal"
+                onClick={() => setShowNewExercise((v) => !v)}
+              >
+                <Plus size={18} /> Custom exercise
+              </button>
+            </div>
+
+            {showNewExercise && (
+              <CustomExerciseCard
+                onCancel={() => setShowNewExercise(false)}
+                onCreated={(ex) => {
+                  setExercises((prev) => [ex, ...prev]);
+                  setItems((prev) => [
+                    ...prev,
+                    { exercise_id: ex.id, sets: 3, reps: 12, rest_seconds: 45 },
+                  ]);
+                  setShowNewExercise(false);
+                }}
+              />
+            )}
 
             <button
               type="button"

@@ -152,3 +152,11 @@ class ChallengeCreateRequest(BaseModel):
     reps: int = Field(default=12, ge=1, le=30)
     rest_seconds: int = Field(default=45, ge=15, le=180)
     duration_minutes: int = Field(default=60, ge=5, le=10080)
+
+
+class ExerciseCreateRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    body_part: Literal["abs", "core", "biceps", "cardio", "legs", "upper", "full_body"] = "core"
+    instruction: str = Field(min_length=4, max_length=300)
+    equipment: str = Field(default="Bodyweight", min_length=1, max_length=80)
+    met_value: float = Field(default=4.0, ge=1.5, le=15.0)

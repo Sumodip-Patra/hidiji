@@ -410,3 +410,61 @@ def test_1v1_challenge_same_exercise_and_single_winner(client: TestClient):
     assert final_ch["my_score"] > final_ch["friend_score"]
     assert final_ch["winner_id"] == u_a["id"]
     assert final_ch["winner_name"] == "Alice"
+
+
+def test_custom_exercise_in_plans_and_1v1_challenge(client: TestClient):
+    t_a, _ = _signup(client, "ex_alice", "Alice")
+    t_b, u_b = _signup(client, "ex_bob", "Bob")
+
+    fr = client.post("/friends/request", json={"username": "ex_bob"}, headers=_auth(t_a))
+    assert fr.status_code == 201
+    assert client.post(f"/friends/{fr.json()['friendship_id']}/accept", headers=_auth(t_b)).status_code == 200
+
+    # Create a custom exercise
+    ex_resp = client.post(
+        "/exercises",
+        json={
+            "name": "Bear Crawl",
+            "body_part": "core",
+            "instruction": "Crawl forward on hands and toes keeping knees low.",
+            "equipment": "Mat",
+            "met_value": 5.5,
+        },
+        headers=_auth(t_a),
+    )
+    assert ex_resp.status_code == 201, ex_resp.text
+    ex = ex_resp.json()
+    assert ex["is_custom"] is True
+
+    # Visible to Alice, not to unrelated Bob in /exercises
+    assert any(e["id"] == ex["id"] for e in client.get("/exercises", headers=_auth(t_a)).json())
+    assert all(e["id"] != ex["id"] for e in client.get("/exercises", headers=_auth(t_b)).json())
+
+    # Usable in a custom plan
+    plan_resp = client.post(
+        "/plans",
+        json={
+            "title": "Bear Flow",
+            "description": "Custom exercise plan",
+            "focus": "core",
+            "items": [{"exercise_id": ex["id"], "sets": 3, "reps": 10, "rest_seconds": 45}],
+        },
+        headers=_auth(t_a),
+    )
+    assert plan_resp.status_code == 201
+
+    # Usable in a 1v1 challenge
+    ch_resp = client.post(
+        "/challenges",
+        json={
+            "friend_id": u_b["id"],
+            "exercise_id": ex["id"],
+            "sets": 3,
+            "reps": 10,
+            "rest_seconds": 45,
+            "duration_minutes": 30,
+        },
+        headers=_auth(t_a),
+    )
+    assert ch_resp.status_code == 201
+    assert ch_resp.json()["exercise_name"] == "Bear Crawl"

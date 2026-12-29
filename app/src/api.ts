@@ -117,6 +117,17 @@ export const api = {
     }),
   home: () => request<HomeData>('/home'),
   exercises: () => request<Exercise[]>('/exercises'),
+  createExercise: (payload: {
+    name: string;
+    body_part: string;
+    instruction: string;
+    equipment: string;
+    met_value: number;
+  }) =>
+    request<Exercise>('/exercises', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   plans: () => request<Plan[]>('/plans'),
   createPlan: (payload: {
     title: string;

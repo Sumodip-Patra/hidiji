@@ -66,6 +66,9 @@ class Exercise(Base):
     __tablename__ = "exercises"
 
     id: Mapped[str] = mapped_column(String(60), primary_key=True)
+    owner_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     body_part: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
     instruction: Mapped[str] = mapped_column(Text, nullable=False)

@@ -1,7 +1,8 @@
-import { Check, Flame, MessageCircle, Play, Swords, Trophy, UserPlus, X } from 'lucide-react';
+import { Check, Flame, MessageCircle, Play, Plus, Swords, Trophy, UserPlus, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api';
 import { AvatarBadge } from '../components/AvatarBadge';
+import { CustomExerciseCard } from '../components/CustomExerciseCard';
 import type {
   ChallengeItem,
   Exercise,
@@ -87,6 +88,15 @@ export function FriendsScreen({ onOpenChat, onStartPlan, refreshTick }: FriendsS
   const [chReps, setChReps] = useState('12');
   const [chDuration, setChDuration] = useState('60');
   const [chSending, setChSending] = useState(false);
+  const [showChCustomEx, setShowChCustomEx] = useState(false);
+
+  // Duel quick custom-exercise workout state
+  const [showDuelWorkout, setShowDuelWorkout] = useState(false);
+  const [duelExerciseId, setDuelExerciseId] = useState('plank');
+  const [duelSets, setDuelSets] = useState('3');
+  const [duelReps, setDuelReps] = useState('12');
+  const [showDuelCustomEx, setShowDuelCustomEx] = useState(false);
+  const [startingDuel, setStartingDuel] = useState(false);
 
   const loadAll = async () => {
     setLoading(true);
@@ -110,6 +120,9 @@ export function FriendsScreen({ onOpenChat, onStartPlan, refreshTick }: FriendsS
       }
       if (ex.length > 0 && !ex.some((e) => e.id === chExerciseId)) {
         setChExerciseId(ex[0].id);
+      }
+      if (ex.length > 0 && !ex.some((e) => e.id === duelExerciseId)) {
+        setDuelExerciseId(ex[0].id);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load friends');
@@ -201,6 +214,34 @@ export function FriendsScreen({ onOpenChat, onStartPlan, refreshTick }: FriendsS
     }
   };
 
+  const handleStartDuelWorkout = async (e: FormEvent) => {
+    e.preventDefault();
+    const ex = exercises.find((x) => x.id === duelExerciseId);
+    if (!ex) return;
+    setStartingDuel(true);
+    setError('');
+    try {
+      const plan = await api.createPlan({
+        title: `Duel: ${ex.name}`,
+        description: 'Quick duel session',
+        focus: ex.body_part,
+        items: [
+          {
+            exercise_id: ex.id,
+            sets: Math.min(6, Math.max(1, Number(duelSets) || 3)),
+            reps: Math.min(30, Math.max(1, Number(duelReps) || 12)),
+            rest_seconds: 45,
+          },
+        ],
+      });
+      onStartPlan(plan);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start duel workout');
+    } finally {
+      setStartingDuel(false);
+    }
+  };
+
   return (
     <>
       <header className="page-header">
@@ -286,7 +327,17 @@ export function FriendsScreen({ onOpenChat, onStartPlan, refreshTick }: FriendsS
                 </div>
 
                 <div className="field">
-                  <label htmlFor="ch-exercise">Shared exercise (both players must do this)</label>
+                  <div className="row-between">
+                    <label htmlFor="ch-exercise">Shared exercise (both players must do this)</label>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      style={{ minHeight: 32, padding: '2px 8px', fontSize: '0.8rem', color: '#0D8E82' }}
+                      onClick={() => setShowChCustomEx((v) => !v)}
+                    >
+                      <Plus size={14} /> Custom exercise
+                    </button>
+                  </div>
                   <select
                     id="ch-exercise"
                     className="select"
@@ -295,11 +346,22 @@ export function FriendsScreen({ onOpenChat, onStartPlan, refreshTick }: FriendsS
                   >
                     {exercises.map((ex) => (
                       <option key={ex.id} value={ex.id}>
-                        {ex.name} ({ex.body_part})
+                        {ex.name} ({ex.body_part}){ex.is_custom ? ' ★' : ''}
                       </option>
                     ))}
                   </select>
                 </div>
+
+                {showChCustomEx && (
+                  <CustomExerciseCard
+                    onCancel={() => setShowChCustomEx(false)}
+                    onCreated={(ex) => {
+                      setExercises((prev) => [ex, ...prev]);
+                      setChExerciseId(ex.id);
+                      setShowChCustomEx(false);
+                    }}
+                  />
+                )}
 
                 <div className="grid-3">
                   <div className="field">
@@ -545,6 +607,95 @@ export function FriendsScreen({ onOpenChat, onStartPlan, refreshTick }: FriendsS
                   </div>
                 </div>
               </div>
+
+              <button
+                type="button"
+                className="btn btn-teal btn-block"
+                onClick={() => setShowDuelWorkout((v) => !v)}
+              >
+                <Play size={18} /> {showDuelWorkout ? 'Hide duel workout' : 'Boost duel score (pick/add exercise)'}
+              </button>
+
+              {showDuelWorkout && (
+                <form
+                  onSubmit={handleStartDuelWorkout}
+                  style={{
+                    background: '#FFF8EC',
+                    border: '1.5px solid #EDE2CF',
+                    borderRadius: 14,
+                    padding: 12,
+                    display: 'grid',
+                    gap: 10,
+                  }}
+                >
+                  <div className="field">
+                    <div className="row-between">
+                      <label htmlFor="duel-ex">Exercise for duel points</label>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        style={{ minHeight: 32, padding: '2px 8px', fontSize: '0.8rem', color: '#0D8E82' }}
+                        onClick={() => setShowDuelCustomEx((v) => !v)}
+                      >
+                        <Plus size={14} /> Custom exercise
+                      </button>
+                    </div>
+                    <select
+                      id="duel-ex"
+                      className="select"
+                      value={duelExerciseId}
+                      onChange={(e) => setDuelExerciseId(e.target.value)}
+                    >
+                      {exercises.map((ex) => (
+                        <option key={ex.id} value={ex.id}>
+                          {ex.name} ({ex.body_part}){ex.is_custom ? ' ★' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {showDuelCustomEx && (
+                    <CustomExerciseCard
+                      onCancel={() => setShowDuelCustomEx(false)}
+                      onCreated={(ex) => {
+                        setExercises((prev) => [ex, ...prev]);
+                        setDuelExerciseId(ex.id);
+                        setShowDuelCustomEx(false);
+                      }}
+                    />
+                  )}
+
+                  <div className="grid-2">
+                    <div className="field">
+                      <label htmlFor="duel-sets">Sets</label>
+                      <input
+                        id="duel-sets"
+                        className="input"
+                        type="number"
+                        min={1}
+                        max={6}
+                        value={duelSets}
+                        onChange={(e) => setDuelSets(e.target.value)}
+                      />
+                    </div>
+                    <div className="field">
+                      <label htmlFor="duel-reps">Reps</label>
+                      <input
+                        id="duel-reps"
+                        className="input"
+                        type="number"
+                        min={1}
+                        max={30}
+                        value={duelReps}
+                        onChange={(e) => setDuelReps(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <button type="submit" className="btn btn-primary btn-block" disabled={startingDuel}>
+                    {startingDuel ? 'Starting…' : 'Start duel workout'}
+                  </button>
+                </form>
+              )}
             </div>
           ))}
 
