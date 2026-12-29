@@ -27,6 +27,7 @@ from app.models import (
     DailyPoints,
     Exercise,
     Friendship,
+    Notification,
     Plan,
     PlanItem,
     Reading,
@@ -149,6 +150,10 @@ def serialize_me(u: User) -> dict[str, Any]:
         "id": u.id,
         "username": u.username,
         "name": u.name,
+        "email": u.email or "",
+        "mood": u.mood or "energized",
+        "about": u.about or "",
+        "avatar_url": u.avatar_url or "",
         "age": u.age,
         "weight_kg": u.weight_kg,
         "height_cm": u.height_cm,
@@ -161,11 +166,26 @@ def serialize_me(u: User) -> dict[str, Any]:
 
 
 def serialize_friend_public(u: User) -> dict[str, Any]:
-    """Never expose weight, height, injuries, or raw readings to friends."""
+    """Never expose email, weight, height, injuries, or raw readings to friends."""
     return {
         "id": u.id,
         "username": u.username,
         "name": u.name,
+        "mood": u.mood or "energized",
+        "about": u.about or "",
+        "avatar_url": u.avatar_url or "",
+    }
+
+
+def serialize_notification(n: Notification) -> dict[str, Any]:
+    return {
+        "id": n.id,
+        "kind": n.kind,
+        "actor_id": n.actor_id,
+        "reference_id": n.reference_id,
+        "message": n.message,
+        "is_read": n.is_read,
+        "created_at": n.created_at.isoformat() if n.created_at else "",
     }
 
 
@@ -280,6 +300,10 @@ def update_me(
 ) -> dict[str, Any]:
     for field in (
         "name",
+        "email",
+        "mood",
+        "about",
+        "avatar_url",
         "age",
         "weight_kg",
         "height_cm",
@@ -806,7 +830,7 @@ def friend_suggestions(
 
 
 @app.post("/friends/request", status_code=201)
-def send_friend_request(
+async def send_friend_request(
     req: FriendRequestInput,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -834,8 +858,25 @@ def send_friend_request(
 
     fr = Friendship(requester_id=user.id, addressee_id=target.id, status="pending")
     db.add(fr)
+    db.flush()
+
+    notif = Notification(
+        user_id=target.id,
+        kind="friend_request",
+        actor_id=user.id,
+        reference_id=fr.id,
+        message=f"{user.name} (@{user.username}) sent you a friend request!",
+        is_read=False,
+    )
+    db.add(notif)
     db.commit()
     db.refresh(fr)
+    db.refresh(notif)
+
+    await chat_manager.send_to_user(
+        target.id,
+        {"type": "notification", "notification": serialize_notification(notif)},
+    )
     return {
         "status": "pending",
         "friendship_id": fr.id,
@@ -844,7 +885,7 @@ def send_friend_request(
 
 
 @app.post("/friends/{friendship_id}/accept")
-def accept_friend_request(
+async def accept_friend_request(
     friendship_id: int,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
@@ -853,8 +894,78 @@ def accept_friend_request(
     if fr is None or fr.addressee_id != user.id:
         raise HTTPException(status_code=404, detail="Friend request not found")
     fr.status = "accepted"
+
+    # Mark matching friend_request notification as read
+    db.query(Notification).filter(
+        Notification.user_id == user.id,
+        Notification.kind == "friend_request",
+        Notification.reference_id == fr.id,
+    ).update({"is_read": True})
+
+    notif = Notification(
+        user_id=fr.requester_id,
+        kind="friend_accepted",
+        actor_id=user.id,
+        reference_id=fr.id,
+        message=f"{user.name} (@{user.username}) accepted your friend request!",
+        is_read=False,
+    )
+    db.add(notif)
     db.commit()
+    db.refresh(notif)
+
+    await chat_manager.send_to_user(
+        fr.requester_id,
+        {"type": "notification", "notification": serialize_notification(notif)},
+    )
     return {"status": "accepted", "friendship_id": fr.id}
+
+
+@app.get("/notifications")
+def list_notifications(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    rows = (
+        db.query(Notification)
+        .filter(Notification.user_id == user.id)
+        .order_by(Notification.created_at.desc())
+        .limit(30)
+        .all()
+    )
+    unread = sum(1 for n in rows if not n.is_read)
+    return {
+        "unread_count": unread,
+        "items": [serialize_notification(n) for n in rows],
+    }
+
+
+@app.post("/notifications/{notification_id}/read")
+def mark_notification_read(
+    notification_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    n = (
+        db.query(Notification)
+        .filter(Notification.id == notification_id, Notification.user_id == user.id)
+        .first()
+    )
+    if n is None:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    n.is_read = True
+    db.commit()
+    return {"ok": True}
+
+
+@app.post("/notifications/read-all")
+def mark_all_notifications_read(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    db.query(Notification).filter(
+        Notification.user_id == user.id, Notification.is_read.is_(False)
+    ).update({"is_read": True})
+    db.commit()
+    return {"ok": True}
 
 
 @app.get("/friends/duel/{friend_id}")

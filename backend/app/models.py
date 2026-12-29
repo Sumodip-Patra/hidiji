@@ -39,6 +39,10 @@ class User(Base):
     # Weekdays 0=Mon..6=Sun, max 3 entries
     rest_days: Mapped[list[int]] = mapped_column(JSON, nullable=False, default=list)
     daily_target_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=30)
+    email: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    mood: Mapped[str] = mapped_column(String(40), nullable=False, default="energized")
+    about: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    avatar_url: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -171,3 +175,20 @@ class DailyPoints(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow
     )
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(40), nullable=False, default="friend_request")
+    actor_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    reference_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    message: Mapped[str] = mapped_column(String(240), nullable=False)
+    is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

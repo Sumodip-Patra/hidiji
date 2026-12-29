@@ -253,10 +253,36 @@ def test_friend_only_access_and_privacy(client: TestClient):
     t_b, u_b = _signup(client, "bob_fit", "Bob")
     t_stranger, _ = _signup(client, "stranger1", "Stranger User")
 
-    # Alice & Bob become friends
+    # Alice updates her profile (email, mood, about, avatar_url)
+    upd = client.put(
+        "/auth/me",
+        json={
+            "name": "Alice Updated",
+            "email": "alice@example.com",
+            "mood": "unstoppable",
+            "about": "Morning core & walks",
+            "avatar_url": "preset:coral",
+        },
+        headers=_auth(t_a),
+    )
+    assert upd.status_code == 200
+    assert upd.json()["email"] == "alice@example.com"
+    assert upd.json()["mood"] == "unstoppable"
+
+    # Alice sends friend request to Bob -> Bob receives unread notification
     fr = client.post("/friends/request", json={"username": "bob_fit"}, headers=_auth(t_a))
     assert fr.status_code == 201
+    bob_notifs = client.get("/notifications", headers=_auth(t_b)).json()
+    assert bob_notifs["unread_count"] == 1
+    assert bob_notifs["items"][0]["kind"] == "friend_request"
+
+    # Bob accepts -> Bob's friend_request notif is marked read & Alice gets friend_accepted notif
     assert client.post(f"/friends/{fr.json()['friendship_id']}/accept", headers=_auth(t_b)).status_code == 200
+    bob_notifs_after = client.get("/notifications", headers=_auth(t_b)).json()
+    assert bob_notifs_after["unread_count"] == 0
+    alice_notifs = client.get("/notifications", headers=_auth(t_a)).json()
+    assert alice_notifs["unread_count"] == 1
+    assert alice_notifs["items"][0]["kind"] == "friend_accepted"
 
     # Stranger cannot read or message Alice
     assert client.get(f"/chat/{u_a['id']}/messages", headers=_auth(t_stranger)).status_code == 403
@@ -292,4 +318,5 @@ def test_friend_only_access_and_privacy(client: TestClient):
     assert any(u["username"] == "stranger1" for u in sug_list)
     assert all(u["username"] not in ("alice_fit", "bob_fit") for u in sug_list)
     for u in sug_list:
-        assert set(u.keys()) == {"id", "username", "name"}
+        assert set(u.keys()) == {"id", "username", "name", "mood", "about", "avatar_url"}
+        assert "email" not in u

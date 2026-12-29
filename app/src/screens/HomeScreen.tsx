@@ -1,15 +1,17 @@
-import { Flame, LogOut, Settings, Sparkles, Trophy } from 'lucide-react';
+import { Bell, Check, Flame, LogOut, Settings, Sparkles, Trophy, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { api } from '../api';
+import { AvatarBadge } from '../components/AvatarBadge';
 import { HidiMascot } from '../components/HidiMascot';
 import { createHealthSource } from '../health/HealthSource';
-import type { HomeData, UserProfile } from '../types';
-
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+import type { AppNotification, HomeData, UserProfile } from '../types';
 
 interface HomeScreenProps {
   user: UserProfile;
-  onUserUpdated: (user: UserProfile) => void;
+  notifications: AppNotification[];
+  unreadCount: number;
+  onRefreshNotifications: () => Promise<void>;
+  onOpenProfile: () => void;
   onGoPlans: () => void;
   onLogout: () => void;
   refreshTick: number;
@@ -24,7 +26,10 @@ const MOOD_LINES = {
 
 export function HomeScreen({
   user,
-  onUserUpdated,
+  notifications,
+  unreadCount,
+  onRefreshNotifications,
+  onOpenProfile,
   onGoPlans,
   onLogout,
   refreshTick,
@@ -34,38 +39,7 @@ export function HomeScreen({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [showSettings, setShowSettings] = useState(false);
-  const [targetMinutes, setTargetMinutes] = useState(String(user.daily_target_minutes));
-  const [restDays, setRestDays] = useState<number[]>(user.rest_days || []);
-  const [injuries, setInjuries] = useState(user.injuries || '');
-  const [savingProfile, setSavingProfile] = useState(false);
-  const [profileNotice, setProfileNotice] = useState('');
-
-  const toggleRestDay = (dayIdx: number) => {
-    setRestDays((prev) => {
-      if (prev.includes(dayIdx)) return prev.filter((d) => d !== dayIdx);
-      if (prev.length >= 3) return prev;
-      return [...prev, dayIdx].sort((a, b) => a - b);
-    });
-  };
-
-  const handleSaveProfile = async () => {
-    setSavingProfile(true);
-    setProfileNotice('');
-    setError('');
-    try {
-      const updated = await api.updateMe({
-        daily_target_minutes: Math.min(180, Math.max(10, Number(targetMinutes) || 30)),
-        rest_days: restDays,
-        injuries: injuries.trim(),
-      });
-      onUserUpdated(updated);
-      setProfileNotice('Profile saved!');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update profile');
-    } finally {
-      setSavingProfile(false);
-    }
-  };
+  const [showNotifications, setShowNotifications] = useState(false);
 
   const loadHome = async () => {
     setLoading(true);
@@ -95,6 +69,25 @@ export function HomeScreen({
     }
   };
 
+  const handleAcceptFromNotif = async (notif: AppNotification) => {
+    if (!notif.reference_id) return;
+    try {
+      await api.acceptFriendRequest(notif.reference_id);
+      await onRefreshNotifications();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not accept friend request');
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await api.markAllNotificationsRead();
+      await onRefreshNotifications();
+    } catch {
+      // ignore
+    }
+  };
+
   const radius = 64;
   const circumference = 2 * Math.PI * radius;
   const progress = data ? Math.max(0, Math.min(1, data.target_progress)) : 0;
@@ -103,17 +96,77 @@ export function HomeScreen({
   return (
     <>
       <header className="page-header">
-        <div>
-          <h1 className="page-title">Hi, {user.name.split(' ')[0]}!</h1>
-          <p className="page-subtitle">Health Connect</p>
-        </div>
-        <div className="row">
+        <button
+          type="button"
+          onClick={onOpenProfile}
+          style={{
+            background: 'transparent',
+            border: 'none',
+            padding: 0,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            cursor: 'pointer',
+            textAlign: 'left',
+          }}
+          aria-label="Open profile"
+        >
+          <AvatarBadge name={user.name} avatarUrl={user.avatar_url} size={46} />
+          <div>
+            <h1 className="page-title" style={{ fontSize: '1.3rem' }}>
+              Hi, {user.name.split(' ')[0]}!
+            </h1>
+            <p className="page-subtitle" style={{ textTransform: 'capitalize' }}>
+              Mood: {user.mood || 'energized'}
+            </p>
+          </div>
+        </button>
+
+        <div className="row" style={{ gap: 8 }}>
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ minWidth: 48, padding: 10, position: 'relative' }}
+            aria-label="Notifications"
+            onClick={() => {
+              setShowNotifications((v) => !v);
+              setShowSettings(false);
+            }}
+          >
+            <Bell size={20} />
+            {unreadCount > 0 && (
+              <span
+                style={{
+                  position: 'absolute',
+                  top: 4,
+                  right: 4,
+                  minWidth: 18,
+                  height: 18,
+                  borderRadius: 999,
+                  background: '#FF6B5E',
+                  color: '#fff',
+                  fontSize: '0.7rem',
+                  fontWeight: 900,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  padding: '0 4px',
+                }}
+              >
+                {unreadCount}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             className="btn btn-outline"
             style={{ minWidth: 48, padding: 10 }}
             aria-label="Open settings"
-            onClick={() => setShowSettings((s) => !s)}
+            onClick={() => {
+              setShowSettings((s) => !s);
+              setShowNotifications(false);
+            }}
           >
             <Settings size={20} />
           </button>
@@ -121,6 +174,59 @@ export function HomeScreen({
       </header>
 
       <div className="screen-content">
+        {showNotifications && (
+          <div className="card" style={{ display: 'grid', gap: 10 }}>
+            <div className="row-between">
+              <h2 style={{ margin: 0, fontSize: '1.05rem' }}>Notifications</h2>
+              <div className="row" style={{ gap: 6 }}>
+                {unreadCount > 0 && (
+                  <button type="button" className="btn btn-ghost" onClick={handleMarkAllRead}>
+                    Mark read
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={() => setShowNotifications(false)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+
+            {notifications.length === 0 ? (
+              <div className="empty-box" style={{ padding: 12 }}>
+                No notifications yet.
+              </div>
+            ) : (
+              notifications.map((n) => (
+                <div
+                  key={n.id}
+                  style={{
+                    background: n.is_read ? '#FFF8EC' : '#FFE4E0',
+                    borderRadius: 12,
+                    padding: '10px 12px',
+                    display: 'grid',
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>{n.message}</div>
+                  {n.kind === 'friend_request' && !n.is_read && n.reference_id && (
+                    <button
+                      type="button"
+                      className="btn btn-teal"
+                      style={{ minHeight: 40, padding: '6px 12px', fontSize: '0.88rem' }}
+                      onClick={() => handleAcceptFromNotif(n)}
+                    >
+                      <Check size={16} /> Accept friend request
+                    </button>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
         {showSettings && (
           <div className="card" style={{ display: 'grid', gap: 12 }}>
             <div className="row-between">
@@ -129,10 +235,13 @@ export function HomeScreen({
                 Close
               </button>
             </div>
+            <button type="button" className="btn btn-primary btn-block" onClick={onOpenProfile}>
+              <User size={18} /> Manage profile &amp; photo
+            </button>
             <div className="disclaimer-box">
               <strong>Privacy &amp; Health Connect:</strong> Hidiji reads heart rate, SpO2, HRV, and
-              calories only during your sessions. Friends never see your weight, height, injuries,
-              or raw health readings.
+              calories only during your sessions. Friends never see your email, weight, height,
+              injuries, or raw health readings.
             </div>
             <div className="grid-2">
               <button
@@ -150,58 +259,6 @@ export function HomeScreen({
                 Privacy Details
               </button>
             </div>
-            <div className="field">
-              <label htmlFor="prof-target">Daily active-minute target</label>
-              <input
-                id="prof-target"
-                name="daily_target_minutes"
-                className="input"
-                type="number"
-                min={10}
-                max={180}
-                value={targetMinutes}
-                onChange={(e) => setTargetMinutes(e.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label>Rest days (pick up to 3)</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {WEEKDAYS.map((label, idx) => (
-                  <button
-                    key={label}
-                    type="button"
-                    className={`pill-toggle ${restDays.includes(idx) ? 'active' : ''}`}
-                    onClick={() => toggleRestDay(idx)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="field">
-              <label htmlFor="prof-injuries">Injuries (private)</label>
-              <input
-                id="prof-injuries"
-                name="injuries"
-                className="input"
-                value={injuries}
-                onChange={(e) => setInjuries(e.target.value)}
-                placeholder="None"
-              />
-            </div>
-            <button
-              type="button"
-              className="btn btn-teal btn-block"
-              disabled={savingProfile}
-              onClick={handleSaveProfile}
-            >
-              {savingProfile ? 'Saving…' : 'Save profile'}
-            </button>
-            {profileNotice && (
-              <div className="disclaimer-box" style={{ background: '#D7F5F2', borderColor: '#12B5A5', color: '#0B5A53' }}>
-                {profileNotice}
-              </div>
-            )}
             <button type="button" className="btn btn-danger btn-block" onClick={onLogout}>
               <LogOut size={18} /> Log out
             </button>

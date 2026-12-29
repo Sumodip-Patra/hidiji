@@ -52,6 +52,10 @@ class LoginRequest(BaseModel):
 
 class ProfileUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=80)
+    email: str | None = Field(default=None, max_length=120)
+    mood: str | None = Field(default=None, max_length=40)
+    about: str | None = Field(default=None, max_length=400)
+    avatar_url: str | None = Field(default=None, max_length=350000)
     age: int | None = Field(default=None, ge=18, le=100)
     weight_kg: float | None = Field(default=None, gt=25, lt=300)
     height_cm: float | None = Field(default=None, gt=100, lt=260)

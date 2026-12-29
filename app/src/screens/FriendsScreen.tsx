@@ -1,6 +1,7 @@
 import { Check, MessageCircle, Swords, Trophy, UserPlus } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { api } from '../api';
+import { AvatarBadge } from '../components/AvatarBadge';
 import type { FriendPublic, FriendsResponse, LeaderboardEntry } from '../types';
 
 interface FriendsScreenProps {
@@ -168,10 +169,20 @@ export function FriendsScreen({ onOpenChat, refreshTick }: FriendsScreenProps) {
             <strong>Suggested friends</strong>
             {suggestions.map((sug) => (
               <div key={sug.id} className="row-between">
-                <span>
-                  <strong>{sug.name}</strong>{' '}
-                  <span className="muted">@{sug.username}</span>
-                </span>
+                <div className="row" style={{ gap: 10 }}>
+                  <AvatarBadge name={sug.name} avatarUrl={sug.avatar_url} size={40} />
+                  <div>
+                    <div>
+                      <strong>{sug.name}</strong>{' '}
+                      <span className="muted">@{sug.username}</span>
+                    </div>
+                    {sug.mood && (
+                      <div className="muted" style={{ fontSize: '0.76rem', fontWeight: 700, textTransform: 'capitalize' }}>
+                        {sug.mood}{sug.about ? ` · ${sug.about.slice(0, 36)}` : ''}
+                      </div>
+                    )}
+                  </div>
+                </div>
                 <button
                   type="button"
                   className="btn btn-outline"

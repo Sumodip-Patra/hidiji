@@ -6,6 +6,10 @@ export interface UserProfile {
   id: number;
   username: string;
   name: string;
+  email: string;
+  mood: string;
+  about: string;
+  avatar_url: string;
   age: number;
   weight_kg: number;
   height_cm: number;
@@ -73,6 +77,19 @@ export interface FriendPublic {
   id: number;
   username: string;
   name: string;
+  mood?: string;
+  about?: string;
+  avatar_url?: string;
+}
+
+export interface AppNotification {
+  id: number;
+  kind: 'friend_request' | 'friend_accepted' | string;
+  actor_id: number | null;
+  reference_id: number | null;
+  message: string;
+  is_read: boolean;
+  created_at: string;
 }
 
 export interface AcceptedFriendRow {

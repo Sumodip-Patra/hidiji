@@ -1,4 +1,5 @@
 import type {
+  AppNotification,
   ChatMessage,
   Exercise,
   FriendPublic,
@@ -199,4 +200,10 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  notifications: () =>
+    request<{ unread_count: number; items: AppNotification[] }>('/notifications'),
+  markNotificationRead: (id: number) =>
+    request<{ ok: boolean }>(`/notifications/${id}/read`, { method: 'POST' }),
+  markAllNotificationsRead: () =>
+    request<{ ok: boolean }>('/notifications/read-all', { method: 'POST' }),
 };

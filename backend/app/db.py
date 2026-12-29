@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Generator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import get_settings
@@ -34,6 +34,25 @@ def init_db() -> None:
     from app import models  # noqa: F401
 
     Base.metadata.create_all(bind=engine)
+    _ensure_user_profile_columns()
+
+
+def _ensure_user_profile_columns() -> None:
+    """Idempotently add new profile columns to existing databases (e.g. Railway Postgres)."""
+    inspector = inspect(engine)
+    if "users" not in inspector.get_table_names():
+        return
+    existing = {col["name"] for col in inspector.get_columns("users")}
+    ddl = {
+        "email": "VARCHAR(120) NOT NULL DEFAULT ''",
+        "mood": "VARCHAR(40) NOT NULL DEFAULT 'energized'",
+        "about": "TEXT NOT NULL DEFAULT ''",
+        "avatar_url": "TEXT NOT NULL DEFAULT ''",
+    }
+    with engine.begin() as conn:
+        for col_name, col_type in ddl.items():
+            if col_name not in existing:
+                conn.execute(text(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}"))
 
 
 def get_db() -> Generator[Session, None, None]:
